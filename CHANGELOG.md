@@ -9,6 +9,9 @@ ones. Entries for 0.5.1 and earlier were rewritten from the original GitHub rele
 Breaking:
 - Source builds require Go 1.27.4 or newer. Migration: upgrade Go before building from source.
 
+Features:
+- dvh: `Header.OfType` lists a volume header's partitions of one type, largest first, and `TypeBSD` names the BSD file system on MIPS RISC/os discs.
+
 ## 0.7.0 - 2026-11-29
 
 Stopping Instigator now cleans up after itself, a killed run's leftovers are swept from the cache, and `extract` recovers more damaged manifests and checks file checksums.

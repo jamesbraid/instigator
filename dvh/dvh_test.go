@@ -115,3 +115,24 @@ func TestChecksum(t *testing.T) {
 		t.Fatal("corrupted header reported good checksum")
 	}
 }
+
+func TestOfTypeLargestFirst(t *testing.T) {
+	h, err := Parse(buildHeader(nil, map[int]Partition{
+		0:  {Blocks: 100, First: 8, Type: TypeBSD},
+		2:  {Blocks: 900, First: 8, Type: TypeBSD},
+		7:  {Blocks: 100, First: 400, Type: TypeBSD},
+		8:  {Blocks: 8, First: 0, Type: TypeVolHdr},
+		10: {Blocks: 2000, First: 0, Type: TypeVolume},
+		11: {Blocks: 0, First: 8, Type: TypeBSD},
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := h.OfType(TypeBSD)
+	if len(got) != 3 || got[0].Blocks != 900 || got[1].First != 8 || got[2].First != 400 {
+		t.Errorf("OfType(TypeBSD) = %+v", got)
+	}
+	if len(h.OfType(TypeEFS)) != 0 {
+		t.Error("OfType found an EFS partition")
+	}
+}

@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"fmt"
+	"sort"
 )
 
 // Magic is the big-endian value at byte 0 of a volume header.
@@ -16,6 +17,7 @@ const Magic = 0x0be5a941
 const (
 	TypeVolHdr PartitionType = 0
 	TypeRaw    PartitionType = 3
+	TypeBSD    PartitionType = 4 // a 4.2/4.3BSD file system, as on MIPS RISC/os media
 	TypeVolume PartitionType = 6
 	TypeEFS    PartitionType = 7
 	TypeXFS    PartitionType = 10
@@ -107,4 +109,17 @@ func (h *Header) EFS() (Partition, bool) {
 		}
 	}
 	return Partition{}, false
+}
+
+// OfType returns the populated partitions of type t, largest first, then by
+// slot. Overlapping slots can list one file system; the largest holds it all.
+func (h *Header) OfType(t PartitionType) []Partition {
+	var out []Partition
+	for _, p := range h.Partitions {
+		if p.Type == t && p.Blocks > 0 {
+			out = append(out, p)
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Blocks > out[j].Blocks })
+	return out
 }
