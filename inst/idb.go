@@ -76,9 +76,8 @@ func (e Entry) Stored() int64 {
 // (no LF, or only a final one) ends its lines at bare CRs when each looks like
 // an entry or comment. Blank and '#' lines are ignored; any other line that
 // does not parse, including a non-decimal off(), size() or cmpsize(), is a
-// BadLine. The error is non-nil only for a read failure. A file line with a
-// garbled quoted attribute is kept, with Recovered set, when its size() and
-// subsystem can be read around it.
+// BadLine. The error is non-nil only for a read failure. A damaged file line
+// that can still be read is kept, with Recovered set.
 func ParseIDB(r io.Reader) ([]Entry, []BadLine, error) {
 	var entries []Entry
 	var bad []BadLine
@@ -93,10 +92,28 @@ func ParseIDB(r io.Reader) ([]Entry, []BadLine, error) {
 			lines = crLines(lines[0])
 		}
 		for _, text := range lines {
-			if e, reason := parseLine(text); reason != "" {
-				bad = append(bad, BadLine{Line: n, Text: text, Reason: reason})
-			} else if e != nil {
-				entries = append(entries, *e)
+			// A line that lost its terminator holds the next line's entry,
+			// but not an unbounded number of them.
+			for kept := 0; text != ""; kept++ {
+				e, reason, rest := parseLine(text)
+				own := text // a bad line holds its own entry's text, not the later ones'
+				if rest != "" {
+					trim := strings.TrimSpace(text)
+					own = trim[:len(trim)-len(rest)]
+				}
+				if kept == maxLineEntries {
+					bad = append(bad, BadLine{Line: n, Text: own, Reason: fmt.Sprintf("more than %d entries on one line", maxLineEntries)})
+					break
+				}
+				if reason != "" {
+					bad = append(bad, BadLine{Line: n, Text: own, Reason: reason})
+				} else if e != nil {
+					if rest != "" {
+						e.Recovered = strings.TrimPrefix(e.Recovered+"; two entries on one line", "; ")
+					}
+					entries = append(entries, *e)
+				}
+				text = rest
 			}
 			n++
 		}
@@ -119,22 +136,26 @@ func crLines(text string) []string {
 	return lines
 }
 
-// parseLine returns (nil, "") for lines to skip.
-func parseLine(text string) (*Entry, string) {
+// maxLineEntries is how many entries ParseIDB takes from one line; more is damage.
+const maxLineEntries = 64
+
+// parseLine returns (nil, "", "") for lines to skip. rest is the text from the
+// start of a further entry on the line, if any.
+func parseLine(text string) (*Entry, string, string) {
 	trim := strings.TrimSpace(text)
 	if trim == "" || trim[0] == '#' {
-		return nil, ""
+		return nil, "", ""
 	}
 	f, tail := splitHead(trim)
 	if len(f) < 6 {
-		return nil, fmt.Sprintf("want at least 6 fields, got %d", len(f))
+		return nil, fmt.Sprintf("want at least 6 fields, got %d", len(f)), ""
 	}
 	if len(f[0]) != 1 || !strings.Contains("fdlbcpsX", f[0]) {
-		return nil, fmt.Sprintf("unknown entry type %q", f[0])
+		return nil, fmt.Sprintf("unknown entry type %q", f[0]), tail[findEntryStart(tail, 0):]
 	}
 	mode, err := strconv.ParseUint(f[1], 8, 32)
 	if err != nil {
-		return nil, fmt.Sprintf("bad octal mode %q", f[1])
+		return nil, fmt.Sprintf("bad octal mode %q", f[1]), tail[findEntryStart(tail, 0):]
 	}
 	e := &Entry{
 		Type: f[0][0], Mode: uint32(mode),
@@ -142,9 +163,11 @@ func parseLine(text string) (*Entry, string) {
 		Offset: -1, Attrs: map[string]string{},
 	}
 	var words []string
-	garbled, ok := scanTail(tail, e.Attrs, &words)
+	// Later entries on the line are read even if this one is lost.
+	garbled, next, ok := scanTail(tail, e.Attrs, &words)
+	rest := tail[next:]
 	if garbled != "" && (e.Type != 'f' || !ok) {
-		return nil, garbled
+		return nil, garbled, rest
 	}
 	for _, n := range []struct {
 		key string
@@ -156,23 +179,76 @@ func parseLine(text string) (*Entry, string) {
 		}
 		var err error
 		if *n.dst, err = strconv.ParseInt(v, 10, 64); err != nil || strings.Trim(v, "0123456789") != "" {
-			return nil, fmt.Sprintf("%s(%s) is not a decimal number", n.key, v)
+			return nil, fmt.Sprintf("%s(%s) is not a decimal number", n.key, v), rest
 		}
 	}
 	e.Symlink, e.Mach = e.Attrs["symval"], e.Attrs["mach"]
 	if garbled != "" {
 		// No size, no record length to walk past.
 		if _, ok := e.Attrs["size"]; !ok {
-			return nil, garbled
+			return nil, garbled, rest
 		}
 		if e.Subsystem, e.Flags = salvageSubsystem(words); e.Subsystem == "" {
-			return nil, garbled
+			return nil, garbled, rest
 		}
 		e.Recovered, e.SizeUnsure = garbled, true
-		return e, ""
+		return e, "", rest
 	}
 	e.Subsystem, e.Flags = splitSubsystem(words)
-	return e, ""
+	return e, "", rest
+}
+
+// entryStart reports whether s starts a manifest entry: type letter, octal mode,
+// plain owner and group, two paths, then a subsystem or attribute in headLook words.
+func entryStart(s string) bool {
+	var w [6]string
+	for n := range w {
+		var ok bool
+		if w[n], s, ok = nextField(s); !ok {
+			return false
+		}
+		if n == 0 && (len(w[0]) != 1 || !strings.Contains("fdlbcpsX", w[0])) {
+			return false
+		}
+	}
+	if len(w[1]) < 3 || len(w[1]) > 4 || strings.Trim(w[1], "01234567") != "" ||
+		strings.ContainsAny(w[2]+w[3], "()\"'/") {
+		return false
+	}
+	for look := 0; look < headLook; look++ {
+		var x string
+		var ok bool
+		if x, s, ok = nextField(s); !ok {
+			return false
+		}
+		if isSubsystemName(x) || startsAttr(x) {
+			return true
+		}
+	}
+	return false
+}
+
+// nextField returns the first whitespace-separated word of s and what
+// follows it.
+func nextField(s string) (word, rest string, ok bool) {
+	s = strings.TrimLeft(s, space)
+	if s == "" {
+		return "", "", false
+	}
+	j := strings.IndexAny(s, space)
+	if j < 0 {
+		j = len(s)
+	}
+	return s[:j], s[j:], true
+}
+
+// startsAttr reports whether w begins a key(value) attribute.
+func startsAttr(w string) bool {
+	i := 0
+	for i < len(w) && isWord(w[i]) {
+		i++
+	}
+	return i > 0 && i < len(w) && w[i] == '('
 }
 
 // salvageSubsystem returns the last of the words outside the damage shaped like
@@ -215,6 +291,9 @@ func isSubsystemName(w string) bool {
 
 // maxLenientWork bounds the bytes a lenient scan may spend on unreadable values.
 const maxLenientWork = 1 << 20
+
+// headLook is how many words past the source field entryStart reads.
+const headLook = 64
 
 // splitHead returns the first six fields of a line and the text after them.
 // A double-quoted field loses its quotes; an unclosed quote or "" does not.
@@ -290,10 +369,9 @@ func quoteEnd(s string) int {
 // value runs to the first ')' outside single quotes and may contain spaces.
 // A value that starts with '"' runs to the next '"', which must be followed
 // by ')'; the quotes are kept. A repeated key keeps its last value. It
-// returns the first reason the tail cannot be split, if any. An unreadable
-// quoted value is skipped, to the end of the line if it has no closing quote, and
-// ok is false once that costs more than maxLenientWork.
-func scanTail(tail string, attrs map[string]string, words *[]string) (first string, ok bool) {
+// returns the first reason the tail cannot be split, if any. A bad value is
+// skipped (ok false past maxLenientWork); next is where a further entry starts.
+func scanTail(tail string, attrs map[string]string, words *[]string) (first string, next int, ok bool) {
 	work := 0
 	set := func(k, v string) {
 		if _, have := attrs[k]; have && first != "" && (k == "size" || k == "cmpsize" || k == "off") {
@@ -331,13 +409,13 @@ func scanTail(tail string, attrs map[string]string, words *[]string) (first stri
 				first = reason
 			}
 			// The damaged value, and whatever touches it, is not read.
-			i = len(tail)
-			if q >= 0 {
-				for i = end; i < len(tail) && !isSpace(tail[i]); i++ {
-				}
+			if q < 0 {
+				return first, findEntryStart(tail, j), work <= maxLenientWork
+			}
+			for i = end; i < len(tail) && !isSpace(tail[i]); i++ {
 			}
 			if work > maxLenientWork {
-				return first, false
+				return first, findEntryStart(tail, i), false
 			}
 			continue
 		}
@@ -347,10 +425,12 @@ func scanTail(tail string, attrs map[string]string, words *[]string) (first stri
 				i = j + end + 2
 				continue
 			}
-			work += len(tail) - j
-			if first != "" && work > maxLenientWork {
-				return first, false
+			if work += len(tail) - j; first != "" && work > maxLenientWork {
+				return first, findEntryStart(tail, i), false
 			}
+		}
+		if entryStart(tail[i:]) {
+			return first, i, true
 		}
 		k := i
 		for k < len(tail) && !isSpace(tail[k]) {
@@ -359,7 +439,24 @@ func scanTail(tail string, attrs map[string]string, words *[]string) (first stri
 		*words = append(*words, tail[i:k])
 		i = k
 	}
-	return first, true
+	return first, len(tail), true
+}
+
+// findEntryStart returns where the first entry starting at or after from begins in
+// tail, or len(tail).
+func findEntryStart(tail string, from int) int {
+	for i := from; i < len(tail); {
+		if isSpace(tail[i]) {
+			i++
+		} else if entryStart(tail[i:]) {
+			return i
+		} else {
+			for i < len(tail) && !isSpace(tail[i]) {
+				i++
+			}
+		}
+	}
+	return len(tail)
 }
 
 // space is what separates the words of a manifest line.

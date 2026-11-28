@@ -134,3 +134,10 @@ it. Without a size and a subsystem, the line is
 place early. Such a line's `size()` may not be its own, so its bytes are
 returned only if they end at the next entry's record, or, when no entry
 follows, at the end of the image or at a record header.
+
+A line that lost its terminator and holds two entries is read as both; the
+first entry's `recovered` says `two entries on one line`, after any damage it
+names. Of more than 64 entries on one line the first 64 are read, and one
+`unparsed` row holding the 65th entry's text stands for the rest. A line whose
+own damage cannot be read, or whose type or mode is bad, still lets the entries
+after it on the line be read.

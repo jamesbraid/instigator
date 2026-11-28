@@ -406,3 +406,28 @@ func TestUnsureSizeWithoutOffEndsAtTheNextEntry(t *testing.T) {
 		}
 	}
 }
+
+// Two entries on one line are both kept, so the walk of an image that has no
+// off() fields stays in step.
+func TestMergedLinesKeepTheWalk(t *testing.T) {
+	sw, so := insttest.Archive([2]string{"usr/a", "AAA"}, [2]string{"usr/b", "BBBB"}, [2]string{"usr/c", "CC"})
+	idb := "f 0644 root sys usr/a src p.sw.base size(3) f 0644 root sys usr/b src p.sw.base size(4)\n" +
+		"f 0644 root sys usr/c src p.sw.base size(2)\n"
+	d := open(t, fstest.MapFS{"p.idb": {Data: []byte(idb)}, "p.sw": {Data: sw}})
+	es := d.Products[0].Entries
+	if len(es) != 3 {
+		t.Fatalf("%d entries, bad %+v", len(es), d.Products[0].Bad)
+	}
+	for i, want := range []string{"AAA", "BBBB", "CC"} {
+		if es[i].Offset != so[i] {
+			t.Errorf("%s: offset %d, want %d", es[i].Path, es[i].Offset, so[i])
+		}
+		r, err := d.Open("p", es[i])
+		if err != nil {
+			t.Fatalf("%s: %v", es[i].Path, err)
+		}
+		if got := readAll(t, r); got != want {
+			t.Errorf("%s = %q, want %q", es[i].Path, got, want)
+		}
+	}
+}

@@ -300,19 +300,136 @@ func TestSalvagedLine(t *testing.T) {
 	}
 }
 
-// Unreadable values are rescanned for the rest of a line, so the work done on
-// one line is capped: a hostile line is a bad line, quickly.
-func TestHostileGarbledLineIsParsedQuickly(t *testing.T) {
-	line := "f 0644 root sys a b p.sw.base size(1) " + strings.Repeat(`a(" b( `, 1<<20/7)
+// A line that lost its terminator runs into the next entry. The second entry
+// used to overwrite the first's attributes and was never an entry of its own.
+func TestTwoEntriesOnOneLine(t *testing.T) {
+	in := "f 0755 bin bin a src/a p.sw.tools sum(1) size(10) f(5) cmpsize(5) f 0755 bin bin b src/b p.sw.tools sum(2) size(20) cmpsize(7) l 0777 bin bin c src/c p.sw.tools symval(b)\n" +
+		"d 0755 bin bin d src/d p.sw.tools\n"
+	entries, bad, err := ParseIDB(strings.NewReader(in))
+	if err != nil || len(bad) != 0 || len(entries) != 4 {
+		t.Fatalf("%+v %+v %v", entries, bad, err)
+	}
+	for i, w := range []struct {
+		path      string
+		size, cmp int64
+	}{{"a", 10, 5}, {"b", 20, 7}, {"c", 0, 0}, {"d", 0, 0}} {
+		e := entries[i]
+		if e.Path != w.path || e.Size != w.size || e.CmpSize != w.cmp || e.Subsystem != "p.sw.tools" {
+			t.Errorf("entry %d = %+v", i, e)
+		}
+	}
+	if entries[0].Recovered == "" || entries[1].Recovered == "" || entries[3].Recovered != "" {
+		t.Errorf("recovered marks: %q %q %q", entries[0].Recovered, entries[1].Recovered, entries[3].Recovered)
+	}
+}
+
+// Words that only look like the start of an entry do not split one.
+func TestPhantomEntriesAreNotMade(t *testing.T) {
+	for _, line := range []string{
+		"f 0644 root sys a s p.i.s nostrip f 0644 x",
+		"f 0644 root sys a s p.i.s nostrip f 0644 a b c d",
+		"f 0644 root sys a s p.i.s nostrip f 0644 root sys c d",
+		`f 0644 root sys a s p.i.s exitop('x') f 0755 usr/lib/x y z w`,
+	} {
+		e := parseOne(t, line)
+		if e.Recovered != "" || e.Path != "a" {
+			t.Errorf("%q: %+v", line, e)
+		}
+	}
+}
+
+// One line holding thousands of entries is parsed in time proportional to its
+// length, and stops at maxLineEntries with a bad line of one entry's text.
+func TestLongMergedLineIsParsedInLinearTime(t *testing.T) {
+	line := strings.Repeat("f 0644 root sys a b size(1) p.sw.x ", 8000)
 	start := time.Now()
 	entries, bad, err := ParseIDB(strings.NewReader(line + "\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d := time.Since(start); d > time.Second {
+	if d := time.Since(start); d > 2*time.Second {
 		t.Errorf("parsing %d bytes took %v", len(line), d)
 	}
-	if len(entries) != 0 || len(bad) != 1 {
-		t.Errorf("%d entries, %d bad lines", len(entries), len(bad))
+	if len(entries) != maxLineEntries || len(bad) != 1 || !strings.Contains(bad[0].Reason, "more than") || strings.Count(bad[0].Text, "f 0644") != 1 {
+		t.Errorf("%d entries, bad %d", len(entries), len(bad))
+	}
+	// Each head of a very long line costs a fixed amount.
+	big := "f 0644 root sys a b size(1) p.sw.x " + strings.Repeat("x ", 200000)
+	start = time.Now()
+	for i := 0; i < 2000; i++ {
+		splitHead(big)
+		entryStart(big)
+	}
+	if d := time.Since(start); d > 2*time.Second {
+		t.Errorf("2000 heads of a long line took %v", d)
+	}
+}
+
+// A valid value longer than any scan window is one attribute, as on a clean
+// parse before this branch: the size(999) inside it is not an attribute.
+func TestLongValidValueIsOneAttribute(t *testing.T) {
+	big := strings.Repeat("echo ok; ", 8000)
+	for _, c := range []struct{ key, value string }{
+		{"exitop", "'" + big + " size(999)'"},
+		{"postop", `"` + big + ` size(999)"`},
+	} {
+		e := parseOne(t, "f 0444 root sys usr/b src p.sw.base size(4) "+c.key+"("+c.value+") nostrip cmpsize(3)")
+		want := Entry{Type: 'f', Mode: 0o444, Owner: "root", Group: "sys", Path: "usr/b", Source: "src", Subsystem: "p.sw.base",
+			Offset: -1, Size: 4, CmpSize: 3, Flags: []string{"nostrip"},
+			Attrs: map[string]string{"size": "4", "cmpsize": "3", c.key: c.value}}
+		if !reflect.DeepEqual(e, want) {
+			t.Errorf("%s: size %d cmpsize %d flags %q subsystem %q recovered %q attrs %d", c.key, e.Size, e.CmpSize, e.Flags, e.Subsystem, e.Recovered, len(e.Attrs))
+		}
+	}
+}
+
+// A line both garbled and merged says both, and a bad line holds only its own
+// text, so the entries after it are not repeated in it.
+func TestMergedLineAfterDamage(t *testing.T) {
+	entries, bad, _ := ParseIDB(strings.NewReader(`f 0644 root sys a src p.sw.base size(3) postop("x"  y) f 0644 root sys b src p.sw.base size(4)` + "\n"))
+	if len(entries) != 2 || !strings.Contains(entries[0].Recovered, "postop(") || !strings.HasSuffix(entries[0].Recovered, "; two entries on one line") {
+		t.Errorf("garbled and merged: %+v %+v", entries, bad)
+	}
+	entries, bad, _ = ParseIDB(strings.NewReader(`d 0755 root sys dd src p.sw.base postop("x"  y) f 0644 root sys b src p.sw.base size(4)` + "\n"))
+	if len(entries) != 1 || entries[0].Path != "b" || len(bad) != 1 || strings.Contains(bad[0].Text, "f 0644") {
+		t.Errorf("a damaged d line before an entry: %+v %+v", entries, bad)
+	}
+	entries, bad, _ = ParseIDB(strings.NewReader(`f 0644 root sys a src p.sw.base size(3) postop("x f 0644 root sys b src p.sw.base size(4)` + "\n"))
+	if len(entries) != 2 || entries[1].Path != "b" || len(bad) != 0 {
+		t.Errorf("an unterminated value before an entry: %+v %+v", entries, bad)
+	}
+}
+
+// The work on unreadable values is capped, so a hostile line is a bad line,
+// quickly, and the entry after it is still found.
+func TestEntriesAfterAScanThatGaveUp(t *testing.T) {
+	line := "f 0644 root sys a b p.sw.base size(1) " + strings.Repeat(`a(" b( `, 1<<20/7) + " f 0644 root sys z src p.sw.last"
+	start := time.Now()
+	entries, bad, _ := ParseIDB(strings.NewReader(line + "\n"))
+	if d := time.Since(start); d > time.Second {
+		t.Errorf("took %v", d)
+	}
+	if len(entries) != 1 || entries[0].Path != "z" || len(bad) != 1 || len(bad[0].Text) > len(line)-20 {
+		t.Errorf("%d entries, %d bad", len(entries), len(bad))
+	}
+}
+
+// An entry with a bad type or mode does not hide the entries after it on the
+// same line, and \v and \f separate the words of an entry head as elsewhere.
+func TestEntriesAfterABadHead(t *testing.T) {
+	for _, line := range []string{
+		"f 0999 root sys a src p.sw.base size(1) f 0644 root sys b src p.sw.base size(2)",
+		"Z 0644 root sys a src p.sw.base size(1) f 0644 root sys b src p.sw.base size(2)",
+		"f 0644 root sys a src p.sw.base size(1) f\v0644\froot sys b src p.sw.base size(2)",
+	} {
+		entries, bad, _ := ParseIDB(strings.NewReader(line + "\n"))
+		if len(entries) < 1 || entries[len(entries)-1].Path != "b" || len(entries)+len(bad) != 2 {
+			t.Errorf("%q: %d entries, %d bad", line, len(entries), len(bad))
+		}
+		for _, b := range bad {
+			if strings.Contains(b.Text, "path b") || strings.Contains(b.Text, " b src") {
+				t.Errorf("%q: bad line holds the next entry: %q", line, b.Text)
+			}
+		}
 	}
 }

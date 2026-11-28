@@ -851,24 +851,32 @@ func TestStopDuringLastEntryRemovesSet(t *testing.T) {
 	}
 }
 
-// An entry kept despite a garbled attribute carries what was wrong in
-// recovered, and the entries after it still get their own bytes.
+// An entry kept despite a garbled attribute, or split from a merged line,
+// carries what was wrong in recovered, and every entry gets its own bytes.
 func TestRecoveredEntryIsFlagged(t *testing.T) {
 	sw, _ := insttest.Archive([2]string{"usr/a", "AAA"}, [2]string{"usr/b", "BBBB"}, [2]string{"usr/c", "CC"})
-	idb := "f 0644 root sys usr/a src p.sw.base size(3)\n" +
-		`f 0644 root sys usr/b src p.sw.base size(4) postop("x"  y)` + "\n" +
-		"f 0644 root sys usr/c src p.sw.base size(2)\n"
-	d := openTest(t, "set", fstest.MapFS{"p": {Data: []byte("p")}, "p.idb": {Data: []byte(idb)}, "p.sw": {Data: sw}}, nil)
-	out, rs, res := run(t, Options{}, d)
-	if res[written] != 3 || res[failed] != 0 || res[unparsed] != 0 {
-		t.Fatalf("counts %v, records %+v", res, rs)
-	}
-	if rs[0].Recovered != "" || rs[2].Recovered != "" || !strings.Contains(rs[1].Recovered, "postop(") {
-		t.Errorf("recovered: %q %q %q", rs[0].Recovered, rs[1].Recovered, rs[2].Recovered)
-	}
-	for p, want := range map[string]string{"usr/a": "AAA", "usr/b": "BBBB", "usr/c": "CC"} {
-		if b, err := os.ReadFile(filepath.Join(out, "set", p)); err != nil || string(b) != want {
-			t.Errorf("%s = %q, %v; want %q", p, b, err, want)
+	for _, c := range []struct {
+		idb  string
+		want [3]string
+	}{
+		{"f 0644 root sys usr/a src p.sw.base size(3)\n" + `f 0644 root sys usr/b src p.sw.base size(4) postop("x"  y)` + "\n",
+			[3]string{1: "postop( quoted value is not followed by ')'"}},
+		{"f 0644 root sys usr/a src p.sw.base size(3) f 0644 root sys usr/b src p.sw.base size(4)\n",
+			[3]string{0: "two entries on one line"}},
+	} {
+		idb := c.idb + "f 0644 root sys usr/c src p.sw.base size(2)\n"
+		d := openTest(t, "set", fstest.MapFS{"p": {Data: []byte("p")}, "p.idb": {Data: []byte(idb)}, "p.sw": {Data: sw}}, nil)
+		out, rs, res := run(t, Options{}, d)
+		if res[written] != 3 || res[failed] != 0 || res[unparsed] != 0 {
+			t.Fatalf("counts %v, records %+v", res, rs)
+		}
+		if got := [3]string{rs[0].Recovered, rs[1].Recovered, rs[2].Recovered}; got != c.want {
+			t.Errorf("recovered: %q, want %q", got, c.want)
+		}
+		for p, want := range map[string]string{"usr/a": "AAA", "usr/b": "BBBB", "usr/c": "CC"} {
+			if b, err := os.ReadFile(filepath.Join(out, "set", p)); err != nil || string(b) != want {
+				t.Errorf("%s = %q, %v; want %q", p, b, err, want)
+			}
 		}
 	}
 }
