@@ -11,7 +11,8 @@
 // version tag and a NUL, then records back to back. A record is a
 // big-endian 16-bit name length, the install path, then the stored bytes:
 // cmpsize() bytes of compress(1) output when cmpsize() is non-zero, else
-// size() bytes verbatim. An entry's off() points at its record header.
+// size() bytes verbatim. An entry's off() points at its record header and is
+// advisory: when the record there is not the entry's, Open looks for it by name.
 //
 // Two compression layers can sit on an entry's bytes. Dist.Open removes the
 // archive's, because the manifest says it is there. A file may also be
@@ -20,11 +21,13 @@
 package inst
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 
@@ -56,7 +59,29 @@ type archive struct {
 	r    io.ReaderAt
 	size int64
 	err  error
+
+	// shift is how far the records found so far lie from their offsets;
+	// lastStart is the latest record opened, which a hit by name must follow.
+	shift, lastStart  int64
+	misses, ambiguous int             // searches since a record was last read: finding nothing, finding two
+	read              map[recKey]bool // entries read so far
+	buf               []byte          // the search window's read buffer, kept between searches
 }
+
+// recKey names an entry by its path and offset.
+type recKey struct {
+	path string
+	off  int64
+}
+
+// A record off its offset is searched for from resyncBack before it to resyncFwd
+// after; maxMisses empty or maxAmbiguous ambiguous searches in a row end the search.
+const (
+	resyncBack   = 4 << 10
+	resyncFwd    = 256 << 10
+	maxMisses    = 8
+	maxAmbiguous = 64
+)
 
 // OpenDist finds the products in the root of fsys and reads their
 // manifests. A .idb with no sibling archive is not a product and is
@@ -67,7 +92,7 @@ type archive struct {
 // in .idb order, so walking each image from its first record and adding
 // 2+len(path)+Stored() for every file entry of that image finds them; an
 // explicit off() restarts the walk. Open checks the record name, so a wrong
-// walk is an error, never wrong bytes.
+// walk is an error or a search by name, never the bytes of another record.
 func OpenDist(fsys fs.FS) (*Dist, error) {
 	names, err := fs.ReadDir(fsys, ".")
 	if err != nil {
@@ -136,27 +161,35 @@ func walkOffsets(entries []Entry) {
 // left in place; see Unwrap.
 //
 // With a sum() for e, a mismatch ends the reader with a *ChecksumError, not io.EOF.
+// Open and OpenAt are order-dependent (see OpenAt) and not safe for concurrent use.
 func (d *Dist) Open(product string, e Entry) (io.ReadCloser, error) {
+	rc, _, err := d.OpenAt(product, e)
+	return rc, err
+}
+
+// OpenAt is Open that also returns how far the record lay from the manifest's
+// offset; a record found elsewhere shifts the entries opened after it.
+func (d *Dist) OpenAt(product string, e Entry) (io.ReadCloser, int64, error) {
 	a := d.archive(product + "." + e.Image())
 	if a.err != nil {
-		return nil, a.err
+		return nil, 0, a.err
 	}
-	rec, err := a.record(e, d.nextEntry(product, e))
+	rec, moved, err := a.record(e, d.entries(product))
 	if err != nil {
-		return nil, fmt.Errorf("inst: %s: %w", e.Path, err)
+		return nil, 0, fmt.Errorf("inst: %s: %w", e.Path, err)
 	}
 	var rc io.ReadCloser = io.NopCloser(rec)
 	if e.CmpSize != 0 {
 		z, err := unixcompress.NewReader(rec)
 		if err != nil {
-			return nil, fmt.Errorf("inst: %s: %w", e.Path, err)
+			return nil, moved, fmt.Errorf("inst: %s: %w", e.Path, err)
 		}
 		rc = z
 	}
 	if want, ok := e.Sum(); ok {
 		rc = &sumReader{ReadCloser: rc, path: e.Path, want: want}
 	}
-	return rc, nil
+	return rc, moved, nil
 }
 
 // Close closes the archive files Open has used.
@@ -175,7 +208,7 @@ func (d *Dist) archive(name string) *archive {
 	if a, ok := d.archives[name]; ok {
 		return a
 	}
-	a := &archive{}
+	a := &archive{read: map[recKey]bool{}}
 	d.archives[name] = a
 	f, err := d.fsys.Open(name)
 	if err != nil {
@@ -208,16 +241,15 @@ func (d *Dist) archive(name string) *archive {
 // maxName bounds the name length of a record header taken as plausible.
 const maxName = 1 << 10
 
-// endsAt reports whether stored bytes from start end at the end of the archive
-// or at a record header: next's when there is a next entry, else any that
-// reads as one.
+// endsAt reports whether stored bytes from start end at next's record header, or
+// with no next entry at the end of the archive or at any plausible header.
 func (a *archive) endsAt(start, stored int64, next *Entry) bool {
 	if stored < 0 || stored > a.size-start {
 		return false
 	}
 	end := start + stored
 	if end == a.size {
-		return true
+		return next == nil
 	}
 	name, err := a.name(end)
 	if err != nil || len(name) == 0 || len(name) > maxName {
@@ -227,31 +259,60 @@ func (a *archive) endsAt(start, stored int64, next *Entry) bool {
 		return string(name) == next.Path
 	}
 	for _, c := range name {
-		if c < 0x20 || c > 0x7e {
+		if c < 0x20 || c == 0x7f {
 			return false
 		}
 	}
 	return true
 }
 
-// nextEntry returns the file entry of e's image whose offset is the smallest
-// after e's own, or nil when e's size is not in doubt or none follows.
-func (d *Dist) nextEntry(product string, e Entry) *Entry {
-	if !e.SizeUnsure {
+// entries returns the manifest entries of the named product, once asked for.
+func (d *Dist) entries(product string) func() []Entry {
+	return func() []Entry {
+		for _, p := range d.Products {
+			if p.Name == product {
+				return p.Entries
+			}
+		}
 		return nil
 	}
+}
+
+// nextEntry returns the file entry of e's image with the smallest offset after
+// e's own, or nil.
+func nextEntry(entries []Entry, e Entry) *Entry {
 	var next *Entry
-	for _, p := range d.Products {
-		if p.Name != product {
-			continue
-		}
-		for i, o := range p.Entries {
-			if o.Type == 'f' && o.Image() == e.Image() && o.Offset > e.Offset && (next == nil || o.Offset < next.Offset) {
-				next = &p.Entries[i]
-			}
+	for i, o := range entries {
+		if o.Type == 'f' && o.Image() == e.Image() && o.Offset > e.Offset && (next == nil || o.Offset < next.Offset) {
+			next = &entries[i]
 		}
 	}
 	return next
+}
+
+// pending reports whether another entry for e's path in e's image that can own a
+// record has not been read yet: a hit by name might be its record, not e's.
+func (a *archive) pending(entries []Entry, e Entry) bool {
+	for _, o := range entries {
+		if o.Type == 'f' && o.Image() == e.Image() && o.Path == e.Path && o.Offset != e.Offset && o.Offset >= 0 &&
+			!slices.Contains(o.Flags, "delhist") && !a.read[recKey{o.Path, o.Offset}] {
+			return true
+		}
+	}
+	return false
+}
+
+// nameAt reads the record header at off and returns the name length it
+// gives, or an error unless the name is path.
+func (a *archive) nameAt(off int64, path string) (int64, error) {
+	if off < sigLen {
+		return 0, fmt.Errorf("no usable record offset (%d)", off)
+	}
+	name, err := a.name(off)
+	if err == nil && string(name) != path {
+		err = fmt.Errorf("record at %d is named %q, not %q", off, name, path)
+	}
+	return int64(len(name)), err
 }
 
 // name returns the name in the record header at off.
@@ -274,29 +335,94 @@ func (a *archive) name(off int64) ([]byte, error) {
 	return name, nil
 }
 
-// record returns a reader over exactly the stored bytes of e's record,
-// after checking that the record is named e.Path. Bounds are compared by
-// subtraction so a huge off() or size() cannot wrap around. next is the entry
-// after e, which an unsure size must end at.
-func (a *archive) record(e Entry, next *Entry) (io.Reader, error) {
-	off := e.Offset
-	if off < sigLen {
-		return nil, fmt.Errorf("no usable record offset (%d)", off)
+// find returns where e's record header starts between lo and hi, or -1; hits
+// must follow the latest record opened and end at a header, and two are ambiguous.
+func (a *archive) find(e Entry, lo, hi int64) (pos int64, ambiguous bool) {
+	path := e.Path
+	if path == "" || len(path) > 0xffff {
+		return -1, false
 	}
-	name, err := a.name(off)
+	pat := append([]byte{byte(len(path) >> 8), byte(len(path))}, path...)
+	lo = max(lo, sigLen, a.lastStart+1)
+	hi = min(hi, a.size)
+	if want := 64<<10 + len(pat); cap(a.buf) < want {
+		a.buf = make([]byte, want)
+	}
+	buf := a.buf[:cap(a.buf)]
+	found := int64(-1)
+	for pos := lo; pos+int64(len(pat)) <= hi; {
+		n, err := a.r.ReadAt(buf[:min(int64(len(buf)), hi-pos)], pos)
+		for from := 0; from < n; {
+			i := bytes.Index(buf[from:n], pat)
+			if i < 0 {
+				break
+			}
+			at := pos + int64(from+i)
+			if a.endsAt(at+2+int64(len(path)), e.Stored(), nil) {
+				if found >= 0 {
+					return -1, true
+				}
+				found = at
+			}
+			from += i + 1
+		}
+		if err != nil || n < len(pat) {
+			break
+		}
+		pos += int64(n - len(pat) + 1)
+	}
+	return found, false
+}
+
+// record returns a reader over e's stored bytes once the record is named e.Path,
+// and its distance from e's offset. Bounds use subtraction so huge values cannot wrap.
+func (a *archive) record(e Entry, entries func() []Entry) (io.Reader, int64, error) {
+	at, shift := e.Offset, a.shift
+	if shift != 0 && e.Offset >= sigLen && e.Offset <= a.size {
+		at += shift
+	}
+	nlen, err := a.nameAt(at, e.Path)
+	earlier := false // an entry opened out of order, from before the move
+	if err != nil && shift != 0 {
+		if n, err2 := a.nameAt(e.Offset, e.Path); err2 == nil {
+			nlen, err, at, earlier = n, nil, e.Offset, true
+		}
+	}
+	// A same-path entry still unread makes any hit ambiguous: do not search.
+	if err != nil && a.misses < maxMisses && a.ambiguous < maxAmbiguous && e.Offset >= sigLen && e.Offset <= a.size-2 &&
+		!a.pending(entries(), e) {
+		f, two := a.find(e, at-resyncBack, at+resyncFwd)
+		switch {
+		case two:
+			a.ambiguous++
+		case f < 0:
+			a.misses++
+		default:
+			if nlen, err = a.nameAt(f, e.Path); err == nil {
+				shift += f - at
+				at = f
+			}
+		}
+	}
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	if string(name) != e.Path {
-		return nil, fmt.Errorf("record at %d is named %q, not %q", off, name, e.Path)
-	}
-	start := off + 2 + int64(len(name))
+	start := at + 2 + nlen
 	if n := e.Stored(); n < 0 || n > a.size-start {
-		return nil, fmt.Errorf("%d stored bytes at %d run past the end of the %d-byte archive", n, start, a.size)
+		return nil, 0, fmt.Errorf("%d stored bytes at %d run past the end of the %d-byte archive", n, start, a.size)
 	}
-	if e.SizeUnsure && (next != nil && start+e.Stored() > next.Offset || !a.endsAt(start, e.Stored(), next)) {
-		// The length may be another attribute's.
-		return nil, fmt.Errorf("size from a damaged manifest line does not end at a record (%d stored bytes at %d)", e.Stored(), start)
+	if e.SizeUnsure {
+		// The length may be another attribute's: it must end at the next record.
+		if !a.endsAt(start, e.Stored(), nextEntry(entries(), e)) {
+			return nil, 0, fmt.Errorf("size from a damaged manifest line does not end at a record (%d stored bytes at %d)", e.Stored(), start)
+		}
 	}
-	return io.NewSectionReader(a.r, start, e.Stored()), nil
+	// Only a record that is taken ends a run of failed searches, and moves the
+	// shift, unless it lies before the move.
+	a.misses, a.ambiguous = 0, 0
+	if !earlier {
+		a.shift, a.lastStart = shift, max(a.lastStart, at)
+	}
+	a.read[recKey{e.Path, e.Offset}] = true
+	return io.NewSectionReader(a.r, start, e.Stored()), at - e.Offset, nil
 }

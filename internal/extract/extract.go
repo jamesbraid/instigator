@@ -224,6 +224,15 @@ type item struct {
 
 	sum       *inst.ChecksumError // set when a read of its bytes disagreed with its sum()
 	unchecked bool                // set when its sum() could not be checked
+	moved     int64               // how far its record lay from the manifest's offset
+}
+
+// recover adds to what the row says was worked around.
+func (it *item) recover(what string) {
+	if it.rec.Recovered != "" {
+		what = it.rec.Recovered + "; " + what
+	}
+	it.rec.Recovered = what
 }
 
 func (it *item) settle(status, reason string) {
@@ -264,7 +273,7 @@ func extractSet(ctx context.Context, name string, dists []dist, outDir string, o
 		}
 		defer root.Close()
 		w := &writer{root: root, dists: dists, unpack: opts.Unpack, log: log, dirs: map[string]bool{}, unpacked: map[string]string{},
-			links: map[string]string{}}
+			links: map[string]string{}, moved: map[string]int64{}, opened: map[*inst.Entry]*item{}}
 		if err := w.writeAll(ctx, pending); err != nil {
 			// The Mkdir above made setDir, so a rerun is not refused by it.
 			root.Close()

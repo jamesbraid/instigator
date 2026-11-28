@@ -98,7 +98,7 @@ object per entry, in product then `.idb` order, with empty fields omitted:
 | `status` | `written`, `duplicate`, `variant`, `planned`, `superseded`, `skipped`, `error` or `unparsed` |
 | `checksum` | `mismatch` when the bytes read disagree with the `.idb`'s `sum()`, `unchecked` when the rest of the record could not be read to check it |
 | `sumWant`, `sumGot` | with `checksum`, the `.idb`'s `sum()` and the sum of the bytes read, before `--unpack` |
-| `recovered` | what was wrong with the `.idb` at this entry that extract worked around |
+| `recovered` | what was wrong with the `.idb` or archive at this entry that extract worked around; texts are joined with `; ` |
 | `error` | the reason, with the line number for `unparsed` |
 
 A path installed again with the same content is a `duplicate`. Anything else,
@@ -141,3 +141,21 @@ names. Of more than 64 entries on one line the first 64 are read, and one
 `unparsed` row holding the 65th entry's text stands for the rest. A line whose
 own damage cannot be read, or whose type or mode is bad, still lets the entries
 after it on the line be read.
+
+An entry's `off()` is advisory. When the record at it (or where walking the
+image puts it) is not the entry's own, extract looks for the record's header,
+its name length and install path, from 4 KiB before to 256 KiB after, and
+carries the distance found over to the entries it reads next. Some images hold
+a few bytes more than their manifests say for one file, which moves every later
+record. A hit counts only when it lies after the latest record read, its stored
+bytes end at the end of the image or at a plausible record header, no other
+place fits, and no other entry of the image for the same path is still unread.
+A path listed once per machine therefore gets no search while a sibling line is
+unread, and a sibling whose record is missing leaves the others as errors, not
+as another entry's bytes. A `delhist` sibling owns no record and does not count;
+one left out by `--subsystem`, `--path` or an overlay does, since its record is real. After 8 searches in a row find nothing, or 64 find
+more than one place, extract stops searching that image until a record is read
+at its offset. `recovered` says `record found N bytes from where the manifest
+places it` on the first record found away from its offset, and, if it was read,
+on the entry before it in the image that the record after it is that far away,
+so it may be cut or run on. An entry whose record is not found is an `error`, as before.

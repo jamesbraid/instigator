@@ -116,9 +116,8 @@ func TestOpenWithoutReaderAt(t *testing.T) {
 	}
 }
 
-// Some products list no off(). Their records are found by walking each
-// image in .idb order; an explicit off() restarts the walk, and a walk
-// that lands on the wrong record is an error, never the wrong bytes.
+// Some products list no off(); their records are found by walking each image in
+// .idb order. off() is advisory: a wrong one is fixed by the record's name.
 func TestOffsetsWithoutOff(t *testing.T) {
 	sw, so := insttest.Archive([2]string{"usr/a", "AAA"}, [2]string{"usr/bb", ""}, [2]string{"usr/c", "CC"},
 		[2]string{"x", "1"}, [2]string{"y", "22"}, [2]string{"z", "333"})
@@ -144,7 +143,7 @@ func TestOffsetsWithoutOff(t *testing.T) {
 		want string // "" for no record or an error; "-" not opened
 	}{
 		{-1, ""}, {so[0], "AAA"}, {mo[0], "man!"}, {-1, ""}, {so[1], ""}, {mo[1], "page"}, {so[2], "CC"},
-		{so[3], "-"}, {so[3] + 2 + 1 + 5, ""}, {so[5], "333"},
+		{so[3], "-"}, {so[3] + 2 + 1 + 5, "22"}, {so[5], "333"},
 		{int64(len(sw)), ""}, // the walk resumes after z, at the end
 	}
 	for i, c := range cases {
@@ -428,6 +427,427 @@ func TestMergedLinesKeepTheWalk(t *testing.T) {
 		}
 		if got := readAll(t, r); got != want {
 			t.Errorf("%s = %q, want %q", es[i].Path, got, want)
+		}
+	}
+}
+
+// Some images hold a few bytes more (or fewer) than their manifests say at
+// one record, and every offset after it is wrong by the same amount.
+func TestRecordsMovedByAnImageThatDisagreesWithItsManifest(t *testing.T) {
+	files := [][2]string{{"usr/a", "AAA"}, {"usr/b", "BBBB"}, {"usr/c", "CC"}, {"usr/d", "D"}}
+	_, so := insttest.Archive(files...)
+	idb := ""
+	for i, f := range files {
+		idb += fmt.Sprintf("f 0644 root sys %s src p.sw.base off(%d) size(%d)\n", f[0], so[i], len(f[1]))
+	}
+	for _, c := range []struct {
+		name  string
+		bData string // what the image holds for usr/b; the manifest says "BBBB"
+		moved int64
+	}{
+		{"longer", "BBBBxxxxx", 5},
+		{"shorter", "BBB", -1},
+		{"far", "BBBB" + strings.Repeat("x", 100000), 100000},
+	} {
+		sw, _ := insttest.Archive([2]string{"usr/a", "AAA"}, [2]string{"usr/b", c.bData}, [2]string{"usr/c", "CC"}, [2]string{"usr/d", "D"})
+		d := open(t, fstest.MapFS{"p.idb": {Data: []byte(idb)}, "p.sw": {Data: sw}})
+		es := d.Products[0].Entries
+		for _, i := range []int{0, 2, 3, 1} { // out of order: the shift found at c is undone for a and b
+			r, moved, err := d.OpenAt("p", es[i])
+			if err != nil {
+				t.Fatalf("%s: %s: %v", c.name, es[i].Path, err)
+			}
+			want := files[i][1]
+			if got := readAll(t, r); got != want && !(c.name == "shorter" && i == 1) { // the manifest's length runs into the next header
+				t.Errorf("%s: %s = %q, want %q", c.name, es[i].Path, got, want)
+			}
+			if wantMoved := map[int]int64{0: 0, 1: 0, 2: c.moved, 3: c.moved}[i]; moved != wantMoved {
+				t.Errorf("%s: %s moved %d, want %d", c.name, es[i].Path, moved, wantMoved)
+			}
+		}
+	}
+	// A record that is nowhere near is an error, and the shift stays as it was.
+	sw, so := insttest.Archive([2]string{"usr/a", "AAA"}, [2]string{"usr/b", strings.Repeat("x", 300000)}, [2]string{"usr/c", "CC"})
+	idb = fmt.Sprintf("f 0644 root sys usr/a src p.sw.base off(%d) size(3)\nf 0644 root sys usr/c src p.sw.base off(%d) size(2)\n", so[0], so[1]+2+5+4)
+	d := open(t, fstest.MapFS{"p.idb": {Data: []byte(idb)}, "p.sw": {Data: sw}})
+	if _, _, err := d.OpenAt("p", d.Products[0].Entries[1]); err == nil || !strings.Contains(err.Error(), "is named") {
+		t.Errorf("a record out of reach: %v", err)
+	}
+	if _, moved, err := d.OpenAt("p", d.Products[0].Entries[0]); err != nil || moved != 0 {
+		t.Errorf("after it: %v %d", err, moved)
+	}
+}
+
+// A path listed twice (once per machine) must not bring back the first record
+// for the second, and a short name inside another record's data is not a record.
+func TestFindByNameRefusesWhatItCannotTell(t *testing.T) {
+	// Two records named usr/a, both 12 bytes, the second's offset wrong.
+	sw, so := insttest.Archive([2]string{"usr/a", "FIRST-RECORD"}, [2]string{"usr/a", "SECOND-RECOR"})
+	idb := fmt.Sprintf("f 0644 root sys usr/a src p.sw.base off(%d) size(12) mach(A=1)\nf 0644 root sys usr/a src p.sw.base off(%d) size(12) mach(B=1)\n", so[0], so[1]+3)
+	fsys := fstest.MapFS{"p.idb": {Data: []byte(idb)}, "p.sw": {Data: sw}}
+	d := open(t, fsys)
+	if r, moved, err := d.OpenAt("p", d.Products[0].Entries[1]); err == nil {
+		t.Errorf("two records fit the second: got %q moved %d", readAll(t, r), moved)
+	}
+	d = open(t, fsys)
+	if _, _, err := d.OpenAt("p", d.Products[0].Entries[0]); err != nil {
+		t.Fatal(err)
+	}
+	r, moved, err := d.OpenAt("p", d.Products[0].Entries[1])
+	if err != nil || moved != -3 || readAll(t, r) != "SECOND-RECOR" {
+		t.Errorf("after the first: %v moved %d", err, moved)
+	}
+
+	// The name "a" is inside q's data, which also makes a plausible-looking
+	// header; the record that is a's is told by what follows it.
+	sw, so = insttest.Archive([2]string{"usr/q", "xx\x00\x01a" + "yyyyyyyy"}, [2]string{"a", "AAA"}, [2]string{"usr/z", "Z"})
+	idb = fmt.Sprintf("f 0644 root sys a src p.sw.base off(%d) size(3)\n", so[1]-2)
+	d = open(t, fstest.MapFS{"p.idb": {Data: []byte(idb)}, "p.sw": {Data: sw}})
+	r, moved, err = d.OpenAt("p", d.Products[0].Entries[0])
+	if err != nil || moved != 2 || readAll(t, r) != "AAA" {
+		t.Errorf("short name: %v moved %d", err, moved)
+	}
+	// Only the false match in the data: an error.
+	sw, so = insttest.Archive([2]string{"usr/q", "xx\x00\x01a" + "yyyyyyyy"}, [2]string{"usr/z", "Z"})
+	idb = fmt.Sprintf("f 0644 root sys a src p.sw.base off(%d) size(3)\n", so[0]+1)
+	d = open(t, fstest.MapFS{"p.idb": {Data: []byte(idb)}, "p.sw": {Data: sw}})
+	if _, _, err := d.OpenAt("p", d.Products[0].Entries[0]); err == nil {
+		t.Error("a name inside another record's data was taken for a record")
+	}
+}
+
+// An empty path matches runs of zeros, and is never searched for.
+func TestFindByNameNeverSearchesForAnEmptyPath(t *testing.T) {
+	sw, so := insttest.Archive([2]string{"usr/a", "AAA"})
+	sw = append(sw, make([]byte, 100)...)
+	d := open(t, fstest.MapFS{"p.idb": {Data: []byte("f 0644 root sys usr/a src p.sw.base size(3)\n")}, "p.sw": {Data: sw}})
+	e := Entry{Type: 'f', Path: "", Offset: so[0] + 1, Size: 0}
+	if _, _, err := d.OpenAt("p", e); err == nil {
+		t.Error("an empty path was found")
+	}
+}
+
+// The record found by name for one entry may be another entry's own: claimed
+// by its offset, by its offset plus the shift, or by an entry later records move.
+func TestFindByNameRefusesARecordAnotherEntryClaims(t *testing.T) {
+	line := func(path string, off int64, size int, mach string) string {
+		return fmt.Sprintf("f 0644 root sys %s src p.sw.base off(%d) size(%d) mach(%s)\n", path, off, size, mach)
+	}
+	for _, c := range []struct {
+		name  string
+		files [][2]string
+		idb   func(so []int64) string
+		then  string // what the entry after the refused one reads, if any
+	}{
+		{"by its offset", [][2]string{{"usr/x", "XXXXXXXX"}, {"usr/a", "BBBBBBBB"}}, func(so []int64) string {
+			return line("usr/x", so[0], 8, "X=1") + line("usr/a", so[0]+7, 8, "A=1") + line("usr/a", so[1], 8, "B=1")
+		}, "BBBBBBBB"},
+		// The manifest says x is 4 bytes; the image holds 8, so later records are 4 later.
+		{"after the shift", [][2]string{{"usr/x", "XXXXXXXX"}, {"usr/z", "ZZ"}, {"usr/a", "BBBBBBBB"}}, func(so []int64) string {
+			return line("usr/x", so[0], 4, "X=1") + line("usr/z", so[1]-4, 2, "X=1") + line("usr/a", so[2]+3, 8, "A=1") + line("usr/a", so[2]-4, 8, "B=1")
+		}, ""},
+		// Two earlier records move offsets by 4, then 7: B's offset shifted by 4 misses.
+		{"pending", [][2]string{{"usr/x", "XXXXXXXX"}, {"usr/y", "YY"}, {"usr/w", "WWWWWWWW"}, {"usr/a", "AAAAAAAA"}}, func(so []int64) string {
+			return line("usr/x", so[0], 4, "X=1") + line("usr/y", so[1]-4, 2, "X=1") + line("usr/w", so[2]-4, 5, "X=1") +
+				line("usr/a", so[3]-30, 8, "A=1") + line("usr/a", so[3]-7, 8, "B=1")
+		}, ""},
+	} {
+		sw, so := insttest.Archive(c.files...)
+		d := open(t, fstest.MapFS{"p.idb": {Data: []byte(c.idb(so))}, "p.sw": {Data: sw}})
+		es := d.Products[0].Entries
+		a := len(c.files) - 1 // entry A, the first for the last path
+		for _, e := range es[:a] {
+			if _, _, err := d.OpenAt("p", e); err != nil {
+				t.Fatalf("%s: %s: %v", c.name, e.Path, err)
+			}
+		}
+		if r, moved, err := d.OpenAt("p", es[a]); err == nil {
+			t.Errorf("%s: entry A took %q (moved %d), the record entry B owns", c.name, readAll(t, r), moved)
+		}
+		if c.then != "" {
+			if r, moved, err := d.OpenAt("p", es[a+1]); err != nil || moved != 0 || readAll(t, r) != c.then {
+				t.Errorf("%s: entry B: %v moved %d", c.name, err, moved)
+			}
+		}
+	}
+}
+
+// countingFS counts the bytes read from archives by section.
+type countingFS struct {
+	fstest.MapFS
+	n *int64
+}
+
+type countingFile struct {
+	fs.File
+	n *int64
+}
+
+func (c countingFS) Open(name string) (fs.File, error) {
+	f, err := c.MapFS.Open(name)
+	if err != nil || !strings.HasSuffix(name, ".sw") {
+		return f, err
+	}
+	return countingFile{f, c.n}, nil
+}
+
+func (f countingFile) ReadAt(p []byte, off int64) (int, error) {
+	*f.n += int64(len(p))
+	return f.File.(io.ReaderAt).ReadAt(p, off)
+}
+
+// Each search for an absent record reads a window, so searches stop after a run
+// of misses and a record read at its offset starts them again.
+func TestNameSearchStopsAfterMisses(t *testing.T) {
+	sw, so := insttest.Archive([2]string{"usr/pad", strings.Repeat("\x00", 300000)}, [2]string{"usr/ok", "OK"})
+	idb := ""
+	for i := 0; i < 20; i++ {
+		idb += fmt.Sprintf("f 0644 root sys usr/gone%d src p.sw.base off(%d) size(1)\n", i, so[0]+100)
+	}
+	idb += fmt.Sprintf("f 0644 root sys usr/ok src p.sw.base off(%d) size(2)\n", so[1])
+	var n int64
+	d := open(t, countingFS{fstest.MapFS{"p.idb": {Data: []byte(idb)}, "p.sw": {Data: sw}}, &n})
+	es := d.Products[0].Entries
+	for i := 0; i < 20; i++ {
+		before := n
+		if _, err := d.Open("p", es[i]); err == nil {
+			t.Fatalf("entry %d found", i)
+		}
+		if i >= maxMisses && n-before > 1000 {
+			t.Errorf("entry %d: search after %d misses read %d bytes", i, maxMisses, n-before)
+		}
+	}
+	if r, err := d.Open("p", es[20]); err != nil || readAll(t, r) != "OK" {
+		t.Errorf("a record at its offset after the misses: %v", err)
+	}
+}
+
+// A same-path entry still unread makes a hit ambiguous, so the search that
+// would find it is not made, and the record after the variants is still found.
+func TestPendingSiblingRefusalReadsNothing(t *testing.T) {
+	var files [][2]string
+	files = append(files, [2]string{"usr/x", "\x00\x00\x00\x00\x00\x00\x00\x00"})
+	for i := 0; i < 9; i++ {
+		files = append(files, [2]string{"usr/v", "\x00\x00\x00\x00"})
+	}
+	files = append(files, [2]string{"usr/pad", strings.Repeat("\x00", 200000)}, [2]string{"usr/after", "AFTER"})
+	sw, so := insttest.Archive(files...)
+	idb := fmt.Sprintf("f 0644 root sys usr/x src p.sw.base off(%d) size(4)\n", so[0])
+	for i := 1; i <= 9; i++ {
+		idb += fmt.Sprintf("f 0644 root sys usr/v src p.sw.base off(%d) size(4) mach(M=%d)\n", so[i]-4, i)
+	}
+	idb += fmt.Sprintf("f 0644 root sys usr/after src p.sw.base off(%d) size(5)\n", so[len(so)-1]-4)
+	var n int64
+	d := open(t, countingFS{fstest.MapFS{"p.idb": {Data: []byte(idb)}, "p.sw": {Data: sw}}, &n})
+	es := d.Products[0].Entries
+	if _, err := d.Open("p", es[0]); err != nil {
+		t.Fatal(err)
+	}
+	before := n
+	for i := 1; i < len(es)-1; i++ {
+		if r, err := d.Open("p", es[i]); err == nil {
+			t.Errorf("variant %d: took %q although the records cannot be told apart", i, readAll(t, r))
+		}
+	}
+	if n-before > 200 {
+		t.Errorf("refusing the variants read %d bytes", n-before)
+	}
+	if r, err := d.Open("p", es[len(es)-1]); err != nil || readAll(t, r) != "AFTER" {
+		t.Errorf("the record after the variants: %v", err)
+	}
+}
+
+// twinFiles lists count paths usr/dupN with one record each, then mid, then a
+// pad most of a search window long, then each path's second record and tail.
+func twinFiles(count int, mid, tail [][2]string) [][2]string {
+	var files, seconds [][2]string
+	for i := 0; i < count; i++ {
+		f := [2]string{fmt.Sprintf("usr/dup%d", i), "\x00\x00\x00\x00"}
+		files, seconds = append(files, f), append(seconds, f)
+	}
+	files = append(files, mid...)
+	files = append(files, [2]string{"usr/pad", strings.Repeat("\x00", 200000)})
+	return append(append(files, seconds...), tail...)
+}
+
+// staleLine is a manifest line for the record at off whose offset is 4 early.
+func staleLine(path string, off int64, size int) string {
+	return fmt.Sprintf("f 0644 root sys %s src p.sw.base off(%d) size(%d)\n", path, off-4, size)
+}
+
+// Searches that find two records do not count toward the cap on searches that
+// find none, so the record after nine of them is still found.
+func TestAmbiguousSearchesDoNotUseUpTheMissCap(t *testing.T) {
+	sw, so := insttest.Archive(twinFiles(9, [][2]string{{"usr/after", "AFTER"}}, nil)...)
+	idb := ""
+	for i := 0; i < 9; i++ {
+		idb += staleLine(fmt.Sprintf("usr/dup%d", i), so[i], 4)
+	}
+	idb += staleLine("usr/after", so[9], 5)
+	d := open(t, fstest.MapFS{"p.idb": {Data: []byte(idb)}, "p.sw": {Data: sw}})
+	es := d.Products[0].Entries
+	for i := 0; i < 9; i++ {
+		if r, err := d.Open("p", es[i]); err == nil {
+			t.Errorf("entry %d took %q although two records fit", i, readAll(t, r))
+		}
+	}
+	if r, err := d.Open("p", es[9]); err != nil || readAll(t, r) != "AFTER" {
+		t.Errorf("the record after the ambiguous ones: %v", err)
+	}
+}
+
+// Each search that finds two records reads a window, so a run of them stops
+// after maxAmbiguous, and a record read at its offset starts them again.
+func TestAmbiguousSearchesAreCapped(t *testing.T) {
+	const count = 200
+	mid := [][2]string{{"usr/good", "\x00GOO"}, {"usr/tw", "\x00\x00\x00\x00"}}
+	sw, so := insttest.Archive(twinFiles(count, mid, [][2]string{{"usr/tw", "\x00\x00\x00\x00"}})...)
+	idb := ""
+	for i := 0; i < count; i++ {
+		idb += staleLine(fmt.Sprintf("usr/dup%d", i), so[i], 4)
+	}
+	idb += fmt.Sprintf("f 0644 root sys usr/good src p.sw.base off(%d) size(4)\n", so[count])
+	idb += staleLine("usr/tw", so[count+1], 4)
+	var n int64
+	d := open(t, countingFS{fstest.MapFS{"p.idb": {Data: []byte(idb)}, "p.sw": {Data: sw}}, &n})
+	es := d.Products[0].Entries
+	for i := 0; i < count; i++ {
+		if _, err := d.Open("p", es[i]); err == nil {
+			t.Fatalf("entry %d found", i)
+		}
+	}
+	t.Logf("%d ambiguous entries read %d bytes", count, n)
+	if limit := int64(maxAmbiguous+1) * (resyncBack + resyncFwd + 4<<10); n > limit {
+		t.Errorf("%d ambiguous entries read %d bytes, want at most %d", count, n, limit)
+	}
+	if r, err := d.Open("p", es[count]); err != nil || readAll(t, r) != "\x00GOO" {
+		t.Fatalf("a record at its offset: %v", err)
+	}
+	before := n
+	if _, err := d.Open("p", es[count+1]); err == nil || n-before < 100<<10 {
+		t.Errorf("after a record was read, a search read %d bytes (err %v)", n-before, err)
+	}
+}
+
+// Misses are counted in a row: a record read in between starts the count again,
+// so 7 misses, a read, and 7 more still leave a search for the next record.
+func TestMissCountRestartsAfterARecordIsRead(t *testing.T) {
+	sw, so := insttest.Archive([2]string{"usr/good", "\x00\x00\x00\x00"}, [2]string{"usr/rec", "REC!"})
+	var idb string
+	gone := func() {
+		for i := 0; i < maxMisses-1; i++ {
+			idb += fmt.Sprintf("f 0644 root sys usr/gone%d src p.sw.base off(%d) size(1)\n", i, so[0])
+		}
+	}
+	gone()
+	idb += fmt.Sprintf("f 0644 root sys usr/good src p.sw.base off(%d) size(4)\n", so[0])
+	gone()
+	idb += staleLine("usr/rec", so[1], 4)
+	d := open(t, fstest.MapFS{"p.idb": {Data: []byte(idb)}, "p.sw": {Data: sw}})
+	es := d.Products[0].Entries
+	for i, e := range es[:len(es)-1] {
+		if r, err := d.Open("p", e); (err == nil) != (e.Path == "usr/good") {
+			t.Fatalf("entry %d (%s): %v", i, e.Path, err)
+		} else if err == nil && readAll(t, r) != "\x00\x00\x00\x00" {
+			t.Fatalf("entry %d: wrong bytes", i)
+		}
+	}
+	if r, err := d.Open("p", es[len(es)-1]); err != nil || readAll(t, r) != "REC!" {
+		t.Errorf("the record after 7 misses, a read and 7 more: %v", err)
+	}
+}
+
+// A hit that fails the damaged-size check is refused whole: it neither moves
+// the shift for the entries after it nor ends the run of failed searches.
+func TestRefusedHitChangesNoState(t *testing.T) {
+	sw, so := insttest.Archive([2]string{"usr/pre", "\x00\x00\x00\x00"}, [2]string{"usr/u", "\x00\x00\x00\x00"}, [2]string{"usr/n", "\x00\x00\x00\x00"})
+	idb := fmt.Sprintf("f 0644 root sys usr/gone src p.sw.base off(%d) size(1)\n", so[0]) +
+		fmt.Sprintf(`f 0644 root sys usr/u src p.sw.base postop("x"  y) size(4) off(%d)`+"\n", so[1]-4) +
+		fmt.Sprintf("f 0644 root sys usr/other src p.sw.base off(%d) size(4)\n", so[2])
+	d := open(t, fstest.MapFS{"p.idb": {Data: []byte(idb)}, "p.sw": {Data: sw}})
+	es := d.Products[0].Entries
+	if _, err := d.Open("p", es[0]); err == nil {
+		t.Fatal("an absent record was found")
+	}
+	a := d.archives["p.sw"]
+	if a.misses != 1 {
+		t.Fatalf("misses %d after one failed search", a.misses)
+	}
+	if _, err := d.Open("p", es[1]); err == nil || !strings.Contains(err.Error(), "damaged manifest line") {
+		t.Fatalf("the hit was not refused by the size check: %v", err)
+	}
+	if a.shift != 0 || a.misses != 1 || a.lastStart != 0 {
+		t.Errorf("a refused hit left shift %d, misses %d, lastStart %d", a.shift, a.misses, a.lastStart)
+	}
+}
+
+// An entry opened from before the move, at its own offset, leaves the learned
+// shift alone, so the entries after it are still found without a search.
+func TestOpeningAnEarlierRecordKeepsTheShift(t *testing.T) {
+	z := "\x00\x00\x00\x00"
+	sw, so := insttest.Archive([2]string{"usr/a", z}, [2]string{"usr/x", z + z}, [2]string{"usr/y", z}, [2]string{"usr/z", z})
+	idb := fmt.Sprintf("f 0644 root sys usr/a src p.sw.base off(%d) size(4)\n", so[0]) +
+		fmt.Sprintf("f 0644 root sys usr/x src p.sw.base off(%d) size(4)\n", so[1]) +
+		staleLine("usr/y", so[2], 4) + staleLine("usr/z", so[3], 4)
+	var n int64
+	d := open(t, countingFS{fstest.MapFS{"p.idb": {Data: []byte(idb)}, "p.sw": {Data: sw}}, &n})
+	es := d.Products[0].Entries
+	for _, i := range []int{1, 2, 0} { // x, then y found by name, then a from before the move
+		if _, err := d.Open("p", es[i]); err != nil {
+			t.Fatalf("%s: %v", es[i].Path, err)
+		}
+	}
+	if a := d.archives["p.sw"]; a.shift != 4 {
+		t.Fatalf("shift %d after an earlier record was opened, want 4", a.shift)
+	}
+	before := n
+	if _, moved, err := d.OpenAt("p", es[3]); err != nil || moved != 4 || n-before > 100 {
+		t.Errorf("usr/z: %v moved %d, read %d bytes", err, moved, n-before)
+	}
+}
+
+// A damaged line's size must end at the next entry's record header, wherever
+// that entry's own off() says it is: off() is advisory.
+func TestUnsureSizeIgnoresTheNextEntrysOffset(t *testing.T) {
+	sw, so := insttest.Archive([2]string{"usr/u", "UUUU"}, [2]string{"usr/n", "NN"})
+	idb := fmt.Sprintf(`f 0644 root sys usr/u src p.sw.base postop("x"  y) size(4) off(%d)`+"\n", so[0]) +
+		fmt.Sprintf("f 0644 root sys usr/n src p.sw.base size(2) off(%d)\n", so[1]-3)
+	d := open(t, fstest.MapFS{"p.idb": {Data: []byte(idb)}, "p.sw": {Data: sw}})
+	if r, err := d.Open("p", d.Products[0].Entries[0]); err != nil || readAll(t, r) != "UUUU" {
+		t.Errorf("a size that ends at the next record, whose off() is stale: %v", err)
+	}
+}
+
+// A stale line finds its record by name when nothing else can own it: a line
+// for the path in another image or a delhist one, or with a non-ASCII name after it.
+func TestFindByNameWhenNothingElseOwnsTheRecord(t *testing.T) {
+	man, mo := insttest.Archive([2]string{"usr/a", "MMMM"})
+	for _, c := range []struct {
+		name, next string // next names a record after usr/a's
+		extra      func(so []int64) string
+	}{
+		{name: "another image", extra: func([]int64) string {
+			return fmt.Sprintf("f 0644 root sys usr/a src p.man.base off(%d) size(4)\n", mo[0])
+		}},
+		{name: "delhist", extra: func(so []int64) string {
+			return fmt.Sprintf("f 0644 root sys usr/a src delhist p.sw.base off(%d) size(4)\n", so[0])
+		}},
+		{name: "UTF-8", next: "usr/caf\xc3\xa9"},
+		{name: "Latin-1", next: "usr/caf\xe9"},
+	} {
+		files := [][2]string{{"usr/pre", "\x00\x00\x00\x00"}, {"usr/a", "AAAA"}}
+		if c.next != "" {
+			files = append(files, [2]string{c.next, "\x00\x00\x00\x00"})
+		}
+		sw, so := insttest.Archive(files...)
+		idb := staleLine("usr/a", so[1], 4)
+		if c.extra != nil {
+			idb += c.extra(so)
+		}
+		d := open(t, fstest.MapFS{"p.idb": {Data: []byte(idb)}, "p.sw": {Data: sw}, "p.man": {Data: man}})
+		r, moved, err := d.OpenAt("p", d.Products[0].Entries[0])
+		if err != nil || moved != 4 || readAll(t, r) != "AAAA" {
+			t.Errorf("%s: %v moved %d", c.name, err, moved)
 		}
 	}
 }

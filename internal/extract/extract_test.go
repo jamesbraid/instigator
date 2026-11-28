@@ -898,3 +898,90 @@ func TestGarbledDelhistLineIsSkipped(t *testing.T) {
 		t.Errorf("usr/a = %q, %v", b, err)
 	}
 }
+
+// A record longer than its manifest says moves every later one. Extract finds
+// each by name and flags the first record found away and the file before it.
+func TestRecordsFoundAwayFromTheirOffsetAreFlagged(t *testing.T) {
+	files := [][2]string{{"usr/a", "AAA"}, {"usr/b", "BBBB"}, {"usr/c", "CC"}, {"usr/d", "D"}}
+	_, so := insttest.Archive(files...)
+	sw, _ := insttest.Archive([2]string{"usr/a", "AAA"}, [2]string{"usr/b", "BBBBxxxxx"}, [2]string{"usr/c", "CC"}, [2]string{"usr/d", "D"})
+	idb := ""
+	for i, f := range files {
+		idb += fmt.Sprintf("f 0644 root sys %s src p.sw.base off(%d) size(%d)\n", f[0], so[i], len(f[1]))
+	}
+	d := openTest(t, "set", fstest.MapFS{"p": {Data: []byte("p")}, "p.idb": {Data: []byte(idb)}, "p.sw": {Data: sw}}, nil)
+	out, rs, res := run(t, Options{}, d)
+	if res[written] != 4 || res[failed] != 0 {
+		t.Fatalf("counts %v, records %+v", res, rs)
+	}
+	if rs[0].Recovered != "" || rs[3].Recovered != "" || !strings.Contains(rs[1].Recovered, "it may be cut or run on") || !strings.Contains(rs[2].Recovered, "record found 5 bytes") {
+		t.Errorf("recovered: %q %q %q %q", rs[0].Recovered, rs[1].Recovered, rs[2].Recovered, rs[3].Recovered)
+	}
+	for _, f := range files {
+		if b, err := os.ReadFile(filepath.Join(out, "set", f[0])); err != nil || string(b) != f[1] {
+			t.Errorf("%s = %q, %v; want %q", f[0], b, err, f[1])
+		}
+	}
+}
+
+// The file whose stored length is wrong is often the one that fails to
+// decode, and its row still says the next record moved.
+func TestFileBeforeAShiftIsFlaggedEvenWhenItFailsToDecode(t *testing.T) {
+	bad := "\x1f\x9d\x8c\xff\xff\xff" // compress(1) header, then a code beyond the table
+	_, so := insttest.Archive([2]string{"usr/a", "AAA"}, [2]string{"usr/b", bad}, [2]string{"usr/c", "CC"})
+	sw, _ := insttest.Archive([2]string{"usr/a", "AAA"}, [2]string{"usr/b", bad + "xxxxx"}, [2]string{"usr/c", "CC"})
+	idb := fmt.Sprintf("f 0644 root sys usr/a src p.sw.base off(%d) size(3)\n", so[0]) +
+		fmt.Sprintf("f 0644 root sys usr/b src p.sw.base off(%d) size(20) cmpsize(%d)\n", so[1], len(bad)) +
+		fmt.Sprintf("f 0644 root sys usr/c src p.sw.base off(%d) size(2)\n", so[2])
+	d := openTest(t, "set", fstest.MapFS{"p": {Data: []byte("p")}, "p.idb": {Data: []byte(idb)}, "p.sw": {Data: sw}}, nil)
+	_, rs, _ := run(t, Options{}, d)
+	if rs[1].Status != failed || !strings.Contains(rs[1].Recovered, "it may be cut or run on") || rs[0].Recovered != "" || rs[2].Status != written {
+		t.Errorf("records %+v", rs)
+	}
+}
+
+// The file before a moved record is the one whose entry lies before it in the
+// image, not the one opened last: with that one filtered out, nobody is blamed.
+func TestShiftIsNotBlamedOnTheLastOpenedFile(t *testing.T) {
+	_, so := insttest.Archive([2]string{"usr/a", "AAA"}, [2]string{"usr/b", "BBBB"}, [2]string{"usr/c", "CC"})
+	sw, _ := insttest.Archive([2]string{"usr/a", "AAA"}, [2]string{"usr/b", "BBBBxxxxx"}, [2]string{"usr/c", "CC"})
+	idb := fmt.Sprintf("f 0644 root sys usr/a src p.sw.base off(%d) size(3)\n", so[0]) +
+		fmt.Sprintf("f 0644 root sys usr/b src p.sw.skip off(%d) size(4)\n", so[1]) +
+		fmt.Sprintf("f 0644 root sys usr/c src p.sw.base off(%d) size(2)\n", so[2])
+	d := openTest(t, "set", fstest.MapFS{"p": {Data: []byte("p")}, "p.idb": {Data: []byte(idb)}, "p.sw": {Data: sw}}, nil)
+	_, rs, res := run(t, Options{Subsystems: []string{"*.base"}}, d)
+	if len(rs) != 2 || res[written] != 2 {
+		t.Fatalf("counts %v, records %+v", res, rs)
+	}
+	if rs[0].Recovered != "" || !strings.Contains(rs[1].Recovered, "record found 5 bytes") {
+		t.Errorf("recovered: %q %q", rs[0].Recovered, rs[1].Recovered)
+	}
+}
+
+// A move is noted even when the entry's data then cannot be opened, and a
+// sibling left out by a filter still keeps a stale line from taking its record.
+func TestMovedEntryThatFailsToOpenIsFlagged(t *testing.T) {
+	bad := "\x00\x00\x00\x00\x00\x00" // not compress(1) data
+	sw, so := insttest.Archive([2]string{"usr/a", "AAA"}, [2]string{"usr/pre", "\x00\x00\x00\x00"}, [2]string{"usr/b", bad})
+	idb := fmt.Sprintf("f 0644 root sys usr/a src p.sw.base off(%d) size(3)\n", so[0]) +
+		fmt.Sprintf("f 0644 root sys usr/b src p.sw.base off(%d) size(20) cmpsize(%d)\n", so[2]-4, len(bad))
+	d := openTest(t, "set", fstest.MapFS{"p": {Data: []byte("p")}, "p.idb": {Data: []byte(idb)}, "p.sw": {Data: sw}}, nil)
+	_, rs, _ := run(t, Options{}, d)
+	if rs[1].Status != failed || !strings.Contains(rs[1].Recovered, "record found 4 bytes") {
+		t.Errorf("records %+v", rs)
+	}
+}
+
+func TestFilteredOutSiblingStillBlocksASearch(t *testing.T) {
+	sw, so := insttest.Archive([2]string{"usr/pre", "\x00\x00\x00\x00"}, [2]string{"usr/a", "AAAA"})
+	idb := fmt.Sprintf("f 0644 root sys usr/a src p.sw.base off(%d) size(4)\n", so[1]-4) +
+		fmt.Sprintf("f 0644 root sys usr/a src p.sw.skip off(%d) size(4)\n", so[1])
+	d := openTest(t, "set", fstest.MapFS{"p": {Data: []byte("p")}, "p.idb": {Data: []byte(idb)}, "p.sw": {Data: sw}}, nil)
+	out, rs, res := run(t, Options{Subsystems: []string{"*.base"}}, d)
+	if len(rs) != 1 || res[failed] != 1 {
+		t.Errorf("the stale line took the filtered-out sibling's record: counts %v, records %+v", res, rs)
+	}
+	if _, err := os.Lstat(filepath.Join(out, "set", "usr/a")); err == nil {
+		t.Error("usr/a was written")
+	}
+}

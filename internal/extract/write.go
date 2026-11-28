@@ -24,9 +24,11 @@ type writer struct {
 	dists    []dist
 	unpack   bool
 	log      *logging.Logger
-	dirs     map[string]bool   // directories this run wrote, by path relative to the set root
-	unpacked map[string]string // for Unpack: the suffix a written file lost, by install path
-	links    map[string]string // for Unpack: where each link points, by install path
+	dirs     map[string]bool       // directories this run wrote, by path relative to the set root
+	unpacked map[string]string     // for Unpack: the suffix a written file lost, by install path
+	links    map[string]string     // for Unpack: where each link points, by install path
+	moved    map[string]int64      // how far the last record opened lay from its offset, by dist, product and image
+	opened   map[*inst.Entry]*item // the entries whose records were opened
 }
 
 // held is what the set holds at a path.
@@ -255,6 +257,37 @@ func (w *writer) flagSum(it *item) {
 	w.log.Warnf("extract: %s: checksum mismatch: bytes sum to %d, manifest says %d", it.rec.InstallPath, got, want)
 }
 
+// flagMoved notes the first record found away from its offset and the entry before
+// it, if read. It runs at open, so a file that then fails to decode still counts.
+func (w *writer) flagMoved(it *item) {
+	key := fmt.Sprintf("%d %s.%s", it.set, it.rec.Product, it.e.Image())
+	if last := w.moved[key]; it.moved != 0 && it.moved != last {
+		it.recover(fmt.Sprintf("record found %d bytes from where the manifest places it", it.moved))
+		if prev := w.before(it); prev != nil && prev.moved != it.moved {
+			prev.recover(fmt.Sprintf("the record after it is %d bytes from where the manifest places it: it may be cut or run on", it.moved-prev.moved))
+		}
+	}
+	w.moved[key] = it.moved
+	w.opened[it.e] = it
+}
+
+// before returns the entry opened for the manifest entry physically before
+// it in its image, or nil when that entry was not opened.
+func (w *writer) before(it *item) *item {
+	var prev *inst.Entry
+	for _, p := range w.dists[it.set].Products {
+		if p.Name != it.rec.Product {
+			continue
+		}
+		for i, o := range p.Entries {
+			if o.Type == 'f' && o.Image() == it.e.Image() && o.Offset < it.e.Offset && (prev == nil || o.Offset >= prev.Offset) {
+				prev = &p.Entries[i]
+			}
+		}
+	}
+	return w.opened[prev]
+}
+
 // writeVariant writes the entry's data again, to the variant name at.
 func (w *writer) writeVariant(it *item, at string, mode fs.FileMode) error {
 	_, in, err := w.open(it)
@@ -270,7 +303,11 @@ func (w *writer) writeVariant(it *item, at string, mode fs.FileMode) error {
 // to, which with Unpack loses a removed .z or .Z suffix.
 func (w *writer) open(it *item) (string, io.ReadCloser, error) {
 	it.sum, it.unchecked = nil, false // a variant's re-read decides afresh
-	rc, err := w.dists[it.set].Open(it.rec.Product, *it.e)
+	rc, moved, err := w.dists[it.set].OpenAt(it.rec.Product, *it.e)
+	if err == nil || moved != 0 {
+		it.moved = moved
+		w.flagMoved(it)
+	}
 	if err == nil {
 		rc = flagging{rc, it}
 	}
