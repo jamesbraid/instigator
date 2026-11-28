@@ -141,7 +141,7 @@ func (d *Dist) Open(product string, e Entry) (io.ReadCloser, error) {
 	if a.err != nil {
 		return nil, a.err
 	}
-	rec, err := a.record(e)
+	rec, err := a.record(e, d.nextEntry(product, e))
 	if err != nil {
 		return nil, fmt.Errorf("inst: %s: %w", e.Path, err)
 	}
@@ -205,14 +205,57 @@ func (d *Dist) archive(name string) *archive {
 	return a
 }
 
-// record returns a reader over exactly the stored bytes of e's record,
-// after checking that the record is named e.Path. Bounds are compared by
-// subtraction so a huge off() or size() cannot wrap around.
-func (a *archive) record(e Entry) (io.Reader, error) {
-	off := e.Offset
-	if off < sigLen {
-		return nil, fmt.Errorf("no usable record offset (%d)", off)
+// maxName bounds the name length of a record header taken as plausible.
+const maxName = 1 << 10
+
+// endsAt reports whether stored bytes from start end at the end of the archive
+// or at a record header: next's when there is a next entry, else any that
+// reads as one.
+func (a *archive) endsAt(start, stored int64, next *Entry) bool {
+	if stored < 0 || stored > a.size-start {
+		return false
 	}
+	end := start + stored
+	if end == a.size {
+		return true
+	}
+	name, err := a.name(end)
+	if err != nil || len(name) == 0 || len(name) > maxName {
+		return false
+	}
+	if next != nil {
+		return string(name) == next.Path
+	}
+	for _, c := range name {
+		if c < 0x20 || c > 0x7e {
+			return false
+		}
+	}
+	return true
+}
+
+// nextEntry returns the file entry of e's image whose offset is the smallest
+// after e's own, or nil when e's size is not in doubt or none follows.
+func (d *Dist) nextEntry(product string, e Entry) *Entry {
+	if !e.SizeUnsure {
+		return nil
+	}
+	var next *Entry
+	for _, p := range d.Products {
+		if p.Name != product {
+			continue
+		}
+		for i, o := range p.Entries {
+			if o.Type == 'f' && o.Image() == e.Image() && o.Offset > e.Offset && (next == nil || o.Offset < next.Offset) {
+				next = &p.Entries[i]
+			}
+		}
+	}
+	return next
+}
+
+// name returns the name in the record header at off.
+func (a *archive) name(off int64) ([]byte, error) {
 	if off > a.size-2 {
 		return nil, fmt.Errorf("record offset %d is past the end of the %d-byte archive", off, a.size)
 	}
@@ -228,12 +271,32 @@ func (a *archive) record(e Entry) (io.Reader, error) {
 	if _, err := a.r.ReadAt(name, off+2); err != nil && !errors.Is(err, io.EOF) {
 		return nil, fmt.Errorf("reading record name at %d: %w", off, err)
 	}
+	return name, nil
+}
+
+// record returns a reader over exactly the stored bytes of e's record,
+// after checking that the record is named e.Path. Bounds are compared by
+// subtraction so a huge off() or size() cannot wrap around. next is the entry
+// after e, which an unsure size must end at.
+func (a *archive) record(e Entry, next *Entry) (io.Reader, error) {
+	off := e.Offset
+	if off < sigLen {
+		return nil, fmt.Errorf("no usable record offset (%d)", off)
+	}
+	name, err := a.name(off)
+	if err != nil {
+		return nil, err
+	}
 	if string(name) != e.Path {
 		return nil, fmt.Errorf("record at %d is named %q, not %q", off, name, e.Path)
 	}
-	start := off + 2 + nlen
+	start := off + 2 + int64(len(name))
 	if n := e.Stored(); n < 0 || n > a.size-start {
 		return nil, fmt.Errorf("%d stored bytes at %d run past the end of the %d-byte archive", n, start, a.size)
+	}
+	if e.SizeUnsure && (next != nil && start+e.Stored() > next.Offset || !a.endsAt(start, e.Stored(), next)) {
+		// The length may be another attribute's.
+		return nil, fmt.Errorf("size from a damaged manifest line does not end at a record (%d stored bytes at %d)", e.Stored(), start)
 	}
 	return io.NewSectionReader(a.r, start, e.Stored()), nil
 }

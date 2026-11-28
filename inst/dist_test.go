@@ -309,3 +309,100 @@ func TestQuotedPathOpens(t *testing.T) {
 		}
 	}
 }
+
+// A line whose postop() is garbled still says how long its record is; dropping
+// it would put every later record of a walked image one early.
+func TestGarbledAttributeKeepsTheWalk(t *testing.T) {
+	sw, so := insttest.Archive([2]string{"usr/a", "AAA"}, [2]string{"usr/b", "BBBB"}, [2]string{"usr/c", "CC"}, [2]string{"usr/d", "D"})
+	idb := "f 0444 root sys usr/a src p.sw.base size(3) f(1)\n" +
+		`f 0444 root sys usr/b src p.sw.unix sum(4242) size(4) postop("echo ran $r/b ok"  junk $r/b || 'x"') nostrip mach(CPUBOARD=IP25) f(2) cmpsize(4)` + "\n" +
+		"f 0444 root sys usr/c src p.sw.base size(2) f(3)\n" +
+		"f 0444 root sys usr/d src p.sw.base size(1) f(4)\n"
+	d := open(t, fstest.MapFS{"p.idb": {Data: []byte(idb)}, "p.sw": {Data: sw}})
+	p := d.Products[0]
+	if len(p.Entries) != 4 {
+		t.Fatalf("%d entries kept, want 4 (bad lines: %+v)", len(p.Entries), p.Bad)
+	}
+	if b := p.Entries[1]; b.Path != "usr/b" || b.Subsystem != "p.sw.unix" || b.Size != 4 || b.CmpSize != 4 || b.Mach != "CPUBOARD=IP25" || b.Recovered == "" {
+		t.Errorf("garbled entry = %+v", b)
+	}
+	if p.Entries[0].Recovered != "" || p.Entries[2].Recovered != "" {
+		t.Error("a well-formed line is marked recovered")
+	}
+	for i, want := range map[int]string{0: "AAA", 2: "CC", 3: "D"} {
+		e := p.Entries[i]
+		if e.Offset != so[i] {
+			t.Errorf("%s: offset %d, want %d", e.Path, e.Offset, so[i])
+		}
+		r, err := d.Open("p", e)
+		if err != nil {
+			t.Fatalf("%s: %v", e.Path, err)
+		}
+		if got := readAll(t, r); got != want {
+			t.Errorf("%s = %q, want %q", e.Path, got, want)
+		}
+	}
+}
+
+// A size read after the damage may be another attribute's. Bytes it covers
+// that run into the next record, or stop where none begins, are refused.
+func TestUnsureSizeIsCheckedAgainstTheNextRecord(t *testing.T) {
+	sw, so := insttest.Archive([2]string{"a", "AAA"}, [2]string{"b", "BB"})
+	line := func(size int) string {
+		return fmt.Sprintf("f 0444 root sys a src postop(\"x\"  y) size(%d) p.sw.base off(%d)\nf 0444 root sys b src p.sw.base size(2) off(%d)\n", size, so[0], so[1])
+	}
+	d := open(t, fstest.MapFS{"p.idb": {Data: []byte(line(8))}, "p.sw": {Data: sw}})
+	e := d.Products[0].Entries[0]
+	if !e.SizeUnsure {
+		t.Fatalf("%+v", e)
+	}
+	if r, err := d.Open("p", e); err == nil {
+		t.Errorf("a size of 8 for a 3-byte record returned %q", readAll(t, r))
+	}
+	d = open(t, fstest.MapFS{"p.idb": {Data: []byte(line(3))}, "p.sw": {Data: sw}})
+	if r, err := d.Open("p", d.Products[0].Entries[0]); err != nil || readAll(t, r) != "AAA" {
+		t.Errorf("a right size: %v", err)
+	}
+}
+
+// A truncated garbled line can lose its cmpsize(), leaving a size() that stops
+// inside compressed data: the next-record check must still refuse it.
+func TestTruncatedGarbledLineDoesNotReturnCompressedBytes(t *testing.T) {
+	sw, _ := insttest.Archive([2]string{"usr/a", string(insttest.CompressedAB)})
+	idb := `f 0644 root sys usr/a src p.sw.base size(2) postop("touch $r/a ||` + "\n"
+	d := open(t, fstest.MapFS{"p.idb": {Data: []byte(idb)}, "p.sw": {Data: sw}})
+	e := d.Products[0].Entries[0]
+	if e.Recovered == "" || !e.SizeUnsure || e.Stored() != 2 {
+		t.Fatalf("entry = %+v", e)
+	}
+	if r, err := d.Open("p", e); err == nil {
+		t.Errorf("Open returned %q for a size that ends inside the record", readAll(t, r))
+	}
+}
+
+// Without off() the next offset follows from this size, so only the next
+// entry's record header can show the size is wrong.
+func TestUnsureSizeWithoutOffEndsAtTheNextEntry(t *testing.T) {
+	sw, _ := insttest.Archive([2]string{"usr/a", "AAAA"}, [2]string{"usr/b", "BB"}, [2]string{"usr/c", "CC"})
+	line := func(size int) string {
+		return fmt.Sprintf("f 0644 root sys usr/a src p.sw.base postop(\"x\"  y) size(%d)\n", size) +
+			"f 0644 root sys usr/b src p.sw.base size(2)\nf 0644 root sys usr/c src p.sw.base size(2)\n"
+	}
+	for _, c := range []struct {
+		name string
+		size int
+		ok   bool
+	}{
+		{"right", 4, true},
+		{"stops inside the data", 2, false},
+		{"ends at another record", 4 + 2 + 5 + 2, false}, // covers b, and ends where c starts
+	} {
+		d := open(t, fstest.MapFS{"p.idb": {Data: []byte(line(c.size))}, "p.sw": {Data: sw}})
+		r, err := d.Open("p", d.Products[0].Entries[0])
+		if (err == nil) != c.ok {
+			t.Errorf("%s: err %v", c.name, err)
+		} else if err == nil && readAll(t, r) != "AAAA" {
+			t.Errorf("%s: wrong bytes", c.name)
+		}
+	}
+}

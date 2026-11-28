@@ -850,3 +850,43 @@ func TestStopDuringLastEntryRemovesSet(t *testing.T) {
 		}
 	}
 }
+
+// An entry kept despite a garbled attribute carries what was wrong in
+// recovered, and the entries after it still get their own bytes.
+func TestRecoveredEntryIsFlagged(t *testing.T) {
+	sw, _ := insttest.Archive([2]string{"usr/a", "AAA"}, [2]string{"usr/b", "BBBB"}, [2]string{"usr/c", "CC"})
+	idb := "f 0644 root sys usr/a src p.sw.base size(3)\n" +
+		`f 0644 root sys usr/b src p.sw.base size(4) postop("x"  y)` + "\n" +
+		"f 0644 root sys usr/c src p.sw.base size(2)\n"
+	d := openTest(t, "set", fstest.MapFS{"p": {Data: []byte("p")}, "p.idb": {Data: []byte(idb)}, "p.sw": {Data: sw}}, nil)
+	out, rs, res := run(t, Options{}, d)
+	if res[written] != 3 || res[failed] != 0 || res[unparsed] != 0 {
+		t.Fatalf("counts %v, records %+v", res, rs)
+	}
+	if rs[0].Recovered != "" || rs[2].Recovered != "" || !strings.Contains(rs[1].Recovered, "postop(") {
+		t.Errorf("recovered: %q %q %q", rs[0].Recovered, rs[1].Recovered, rs[2].Recovered)
+	}
+	for p, want := range map[string]string{"usr/a": "AAA", "usr/b": "BBBB", "usr/c": "CC"} {
+		if b, err := os.ReadFile(filepath.Join(out, "set", p)); err != nil || string(b) != want {
+			t.Errorf("%s = %q, %v; want %q", p, b, err, want)
+		}
+	}
+}
+
+// A garbled line with delhist is still removal history, not a file to write.
+func TestGarbledDelhistLineIsSkipped(t *testing.T) {
+	sw, _ := insttest.Archive([2]string{"usr/old", "OLD"}, [2]string{"usr/a", "AAA"})
+	idb := `f 0644 root sys usr/old src delhist p.sw.base size(3) postop("x"  y)` + "\n" +
+		"f 0644 root sys usr/a src p.sw.base size(3)\n"
+	d := openTest(t, "set", fstest.MapFS{"p": {Data: []byte("p")}, "p.idb": {Data: []byte(idb)}, "p.sw": {Data: sw}}, nil)
+	out, rs, _ := run(t, Options{}, d)
+	if rs[0].Status != skipped || !strings.Contains(rs[0].Recovered, "postop(") {
+		t.Errorf("garbled delhist line: %+v", rs[0])
+	}
+	if _, err := os.Lstat(filepath.Join(out, "set", "usr/old")); err == nil {
+		t.Error("a delhist path was written")
+	}
+	if b, err := os.ReadFile(filepath.Join(out, "set", "usr/a")); err != nil || string(b) != "AAA" {
+		t.Errorf("usr/a = %q, %v", b, err)
+	}
+}

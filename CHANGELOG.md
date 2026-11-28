@@ -24,6 +24,7 @@ Fixes:
 - extract: a manifest whose lines end in a bare carriage return, as Discreet Smoke 5.0's do, is read as one entry per line. Before, the whole file read as a single entry and the files of the product were left out of the output with nothing reported.
 - extract: a manifest attribute whose shell command holds a `)` inside single quotes, such as `exitop('( if ... fi )')` in nekoware packages, is read whole. Before, the value stopped at that `)` and a stray `')` showed up as a flag of the entry.
 - extract: files whose install or source path is written in double quotes, as nekoware writes one that contains a space, are read under their real name. Before, they failed a record-name check: 25 of the nekoware cmake 3.3.0 package's 1,942 files, the ones whose paths contain a space, were reported as errors.
+- extract: a manifest line whose quoted attribute is garbled, such as the duplicated and cut `postop()` in IRIX 6.2's patchSG0002748, is kept when its `size()` and subsystem can still be read around the damage, and its manifest row names the damage in a new `recovered` field. Before, the line was left out as `unparsed`, and because that manifest has no `off()` fields every later file was read one record early: 241 of its 824 files failed. The record is used only if its bytes end where the next entry's record starts, because the line's size may not be its own.
 
 ## 0.6.0 - 2026-11-24
 

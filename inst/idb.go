@@ -38,6 +38,12 @@ type Entry struct {
 
 	Attrs map[string]string // every key(value) attribute, the above included
 	Flags []string          // bare words other than the subsystem
+
+	// Recovered says what was wrong with a line that was read anyway.
+	Recovered string
+	// SizeUnsure marks a line kept despite garbled attributes: its size() may
+	// not be its own, so Open checks where the bytes end.
+	SizeUnsure bool
 }
 
 // BadLine is a non-blank, non-comment line that could not be parsed.
@@ -70,7 +76,9 @@ func (e Entry) Stored() int64 {
 // (no LF, or only a final one) ends its lines at bare CRs when each looks like
 // an entry or comment. Blank and '#' lines are ignored; any other line that
 // does not parse, including a non-decimal off(), size() or cmpsize(), is a
-// BadLine. The error is non-nil only for a read failure.
+// BadLine. The error is non-nil only for a read failure. A file line with a
+// garbled quoted attribute is kept, with Recovered set, when its size() and
+// subsystem can be read around it.
 func ParseIDB(r io.Reader) ([]Entry, []BadLine, error) {
 	var entries []Entry
 	var bad []BadLine
@@ -134,8 +142,9 @@ func parseLine(text string) (*Entry, string) {
 		Offset: -1, Attrs: map[string]string{},
 	}
 	var words []string
-	if reason := scanTail(tail, e.Attrs, &words); reason != "" {
-		return nil, reason
+	garbled, ok := scanTail(tail, e.Attrs, &words)
+	if garbled != "" && (e.Type != 'f' || !ok) {
+		return nil, garbled
 	}
 	for _, n := range []struct {
 		key string
@@ -151,9 +160,61 @@ func parseLine(text string) (*Entry, string) {
 		}
 	}
 	e.Symlink, e.Mach = e.Attrs["symval"], e.Attrs["mach"]
+	if garbled != "" {
+		// No size, no record length to walk past.
+		if _, ok := e.Attrs["size"]; !ok {
+			return nil, garbled
+		}
+		if e.Subsystem, e.Flags = salvageSubsystem(words); e.Subsystem == "" {
+			return nil, garbled
+		}
+		e.Recovered, e.SizeUnsure = garbled, true
+		return e, ""
+	}
 	e.Subsystem, e.Flags = splitSubsystem(words)
 	return e, ""
 }
+
+// salvageSubsystem returns the last of the words outside the damage shaped like
+// product.image.name, as splitSubsystem does, and the flag-shaped ones left.
+func salvageSubsystem(words []string) (string, []string) {
+	for i := len(words) - 1; i >= 0; i-- {
+		if !isSubsystemName(words[i]) {
+			continue
+		}
+		var flags []string
+		for j, w := range words {
+			if j != i && isFlag(w) {
+				flags = append(flags, w)
+			}
+		}
+		return words[i], flags
+	}
+	return "", nil
+}
+
+// isFlag reports whether w reads as a bare flag word such as delhist.
+func isFlag(w string) bool {
+	for i := 0; i < len(w); i++ {
+		if !isWord(w[i]) || i == 0 && w[0] >= '0' && w[0] <= '9' {
+			return false
+		}
+	}
+	return w != ""
+}
+
+// isSubsystemName reports whether w is shaped like product.image.name.
+func isSubsystemName(w string) bool {
+	parts := strings.Split(w, ".")
+	ok := len(parts) >= 3
+	for _, p := range parts {
+		ok = ok && p != "" && strings.Trim(p, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_+-") == ""
+	}
+	return ok
+}
+
+// maxLenientWork bounds the bytes a lenient scan may spend on unreadable values.
+const maxLenientWork = 1 << 20
 
 // splitHead returns the first six fields of a line and the text after them.
 // A double-quoted field loses its quotes; an unclosed quote or "" does not.
@@ -229,8 +290,17 @@ func quoteEnd(s string) int {
 // value runs to the first ')' outside single quotes and may contain spaces.
 // A value that starts with '"' runs to the next '"', which must be followed
 // by ')'; the quotes are kept. A repeated key keeps its last value. It
-// returns a reason when the tail cannot be split.
-func scanTail(tail string, attrs map[string]string, words *[]string) string {
+// returns the first reason the tail cannot be split, if any. An unreadable
+// quoted value is skipped, to the end of the line if it has no closing quote, and
+// ok is false once that costs more than maxLenientWork.
+func scanTail(tail string, attrs map[string]string, words *[]string) (first string, ok bool) {
+	work := 0
+	set := func(k, v string) {
+		if _, have := attrs[k]; have && first != "" && (k == "size" || k == "cmpsize" || k == "off") {
+			return // past the damage, the first size stands
+		}
+		attrs[k] = v
+	}
 	for i := 0; i < len(tail); {
 		if isSpace(tail[i]) {
 			i++
@@ -242,22 +312,44 @@ func scanTail(tail string, attrs map[string]string, words *[]string) string {
 		}
 		if j > i && j+1 < len(tail) && tail[j] == '(' && tail[j+1] == '"' {
 			q := strings.IndexByte(tail[j+2:], '"')
-			if q < 0 {
-				return fmt.Sprintf("%s( has an unterminated quoted value", tail[i:j])
-			}
 			end := j + 2 + q + 1 // just past the closing quote
-			if end >= len(tail) || tail[end] != ')' {
-				return fmt.Sprintf("%s( quoted value is not followed by ')'", tail[i:j])
+			reason := ""
+			switch {
+			case q < 0:
+				reason = fmt.Sprintf("%s( has an unterminated quoted value", tail[i:j])
+				work += len(tail) - j
+			case end >= len(tail) || tail[end] != ')':
+				reason = fmt.Sprintf("%s( quoted value is not followed by ')'", tail[i:j])
+				work += q
 			}
-			attrs[tail[i:j]] = tail[j+1 : end]
-			i = end + 1
+			if reason == "" {
+				set(tail[i:j], tail[j+1:end])
+				i = end + 1
+				continue
+			}
+			if first == "" {
+				first = reason
+			}
+			// The damaged value, and whatever touches it, is not read.
+			i = len(tail)
+			if q >= 0 {
+				for i = end; i < len(tail) && !isSpace(tail[i]); i++ {
+				}
+			}
+			if work > maxLenientWork {
+				return first, false
+			}
 			continue
 		}
 		if j > i && j < len(tail) && tail[j] == '(' {
 			if end := closingParen(tail[j+1:]); end >= 0 {
-				attrs[tail[i:j]] = tail[j+1 : j+1+end]
+				set(tail[i:j], tail[j+1:j+1+end])
 				i = j + end + 2
 				continue
+			}
+			work += len(tail) - j
+			if first != "" && work > maxLenientWork {
+				return first, false
 			}
 		}
 		k := i
@@ -267,7 +359,7 @@ func scanTail(tail string, attrs map[string]string, words *[]string) string {
 		*words = append(*words, tail[i:k])
 		i = k
 	}
-	return ""
+	return first, true
 }
 
 // space is what separates the words of a manifest line.

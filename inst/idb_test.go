@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 func parseOne(t *testing.T, line string) Entry {
@@ -245,5 +246,73 @@ func TestQuotedPaths(t *testing.T) {
 	}
 	if e := parseOne(t, `f 0644 root sys "" "src" p.sw.base size(1)`); e.Path != `""` || e.Source != "src" {
 		t.Errorf("empty quotes: %+v", e)
+	}
+}
+
+// A damaged value is skipped whole, and what comes after it is the line's own:
+// a size inside the value must not replace the line's.
+func TestGarbledValueDoesNotChangeTheSize(t *testing.T) {
+	e := parseOne(t, `f 0444 root sys usr/b src size(4) postop("x"  size(999) cmpsize(7) y) p.sw.base`)
+	if e.Size != 4 || e.CmpSize != 7 || e.Recovered == "" || !e.SizeUnsure {
+		t.Errorf("a cmpsize first seen after the damage is used but not trusted: %+v", e)
+	}
+	e = parseOne(t, `f 0444 root sys usr/b src size(4) cmpsize(3) postop("x"  size(999) cmpsize(7) y) p.sw.base`)
+	if e.Size != 4 || e.CmpSize != 3 || e.Recovered == "" || !e.SizeUnsure {
+		t.Errorf("values before the damage stand: %+v", e)
+	}
+	e = parseOne(t, `f 0444 root sys usr/b src postop("x"  y) size(4) p.sw.base`)
+	if e.Size != 4 || !e.SizeUnsure {
+		t.Errorf("a size first seen after the damage: %+v", e)
+	}
+	// With no closing quote the damage runs to the end of the line.
+	e = parseOne(t, `f 0444 root sys usr/b src p.sw.base size(4) postop("x size(999) cmpsize(7) y)`)
+	if e.Size != 4 || e.CmpSize != 0 || e.Subsystem != "p.sw.base" {
+		t.Errorf("an unterminated value: %+v", e)
+	}
+	if _, bad, _ := ParseIDB(strings.NewReader(`f 0444 root sys usr/b src size(4) postop("x p.sw.base` + "\n")); len(bad) != 1 {
+		t.Error("a subsystem inside an unterminated value was taken")
+	}
+}
+
+// A garbled line is kept only with a size() and a subsystem outside the damage,
+// taken as the last clean word shaped like one; clean flags such as delhist stay.
+func TestSalvagedLine(t *testing.T) {
+	for _, c := range []struct {
+		line, sub string // no sub: a bad line
+		flags     []string
+	}{
+		{line: `f 0444 root sys a src p.sw.base postop("x"  y)`},
+		{line: `f 0444 root sys a src size(3) postop("x"  y)`},
+		{line: `d 0755 root sys a src p.sw.base size(3) postop("x"  y)`},
+		{`f 0444 root sys usr/b src p.sw.base size(4) postop("rm -f libx.so.1 oops 'x"')`, "p.sw.base", nil},
+		{`f 0444 root sys usr/b src size(4) postop("rm -f libx.so.1 oops"  x) p.sw.base`, "p.sw.base", nil},
+		{`f 0444 root sys usr/b src size(4) postop("rm -f libx.so.1 oops 'x"') p.sw.base`, "p.sw.base", nil},
+		{`f 0444 root sys usr/b src delhist p.sw.base size(4) postop("x"  y) nostrip`, "p.sw.base", []string{"delhist", "nostrip"}},
+	} {
+		entries, bad, err := ParseIDB(strings.NewReader(c.line + "\n"))
+		if c.sub == "" {
+			if err != nil || len(entries) != 0 || len(bad) != 1 {
+				t.Errorf("%q: %v %v %v", c.line, entries, bad, err)
+			}
+		} else if err != nil || len(entries) != 1 || entries[0].Subsystem != c.sub || entries[0].Recovered == "" || !reflect.DeepEqual(entries[0].Flags, c.flags) {
+			t.Errorf("%q: %+v %v %v", c.line, entries, bad, err)
+		}
+	}
+}
+
+// Unreadable values are rescanned for the rest of a line, so the work done on
+// one line is capped: a hostile line is a bad line, quickly.
+func TestHostileGarbledLineIsParsedQuickly(t *testing.T) {
+	line := "f 0644 root sys a b p.sw.base size(1) " + strings.Repeat(`a(" b( `, 1<<20/7)
+	start := time.Now()
+	entries, bad, err := ParseIDB(strings.NewReader(line + "\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := time.Since(start); d > time.Second {
+		t.Errorf("parsing %d bytes took %v", len(line), d)
+	}
+	if len(entries) != 0 || len(bad) != 1 {
+		t.Errorf("%d entries, %d bad lines", len(entries), len(bad))
 	}
 }

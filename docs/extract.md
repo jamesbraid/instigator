@@ -98,6 +98,7 @@ object per entry, in product then `.idb` order, with empty fields omitted:
 | `status` | `written`, `duplicate`, `variant`, `planned`, `superseded`, `skipped`, `error` or `unparsed` |
 | `checksum` | `mismatch` when the bytes read disagree with the `.idb`'s `sum()`, `unchecked` when the rest of the record could not be read to check it |
 | `sumWant`, `sumGot` | with `checksum`, the `.idb`'s `sum()` and the sum of the bytes read, before `--unpack` |
+| `recovered` | what was wrong with the `.idb` at this entry that extract worked around |
 | `error` | the reason, with the line number for `unparsed` |
 
 A path installed again with the same content is a `duplicate`. Anything else,
@@ -120,3 +121,16 @@ changes the exit status.
 Only files whose bytes the run reads are checked, not `planned`,
 `superseded` or `skipped` entries. A `sum()` that is not a number below 65536
 is ignored.
+
+A shipped `.idb` can be damaged in ways that still leave an entry's record
+findable. Extract reads such an entry and says so in `recovered`. A file line
+whose quoted attribute is garbled, such as a `postop()` whose value was
+duplicated and cut, is kept when its `size()` and its subsystem can be read
+around the damage; the text names the attribute. The damaged value is skipped
+to its closing quote, or to the end of the line when it has none, and the
+subsystem and flag words, such as `delhist`, are read from what lies outside
+it. Without a size and a subsystem, the line is
+`unparsed`, and with no `off()` fields every later record is then read one
+place early. Such a line's `size()` may not be its own, so its bytes are
+returned only if they end at the next entry's record, or, when no entry
+follows, at the end of the image or at a record header.

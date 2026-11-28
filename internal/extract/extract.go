@@ -52,9 +52,10 @@ type Record struct {
 	Target      string `json:"target,omitempty"`  // target as created
 	Mach        string `json:"mach,omitempty"`
 	Status      string `json:"status"`
-	Checksum    string `json:"checksum,omitempty"` // "mismatch" when the bytes read disagree with the .idb's sum(), "unchecked" when they could not all be read
-	SumWant     *int   `json:"sumWant,omitempty"`  // the .idb's sum(), with a mismatch
-	SumGot      *int   `json:"sumGot,omitempty"`   // the sum of the bytes read, with a mismatch
+	Checksum    string `json:"checksum,omitempty"`  // "mismatch" when the bytes read disagree with the .idb's sum(), "unchecked" when they could not all be read
+	SumWant     *int   `json:"sumWant,omitempty"`   // the .idb's sum(), with a mismatch
+	SumGot      *int   `json:"sumGot,omitempty"`    // the sum of the bytes read, with a mismatch
+	Recovered   string `json:"recovered,omitempty"` // what was wrong with the manifest or image here and was worked around
 	Error       string `json:"error,omitempty"`
 }
 
@@ -344,6 +345,7 @@ func plan(dists []dist, opts Options) []*item {
 					InstallPath: e.Path, Type: string(e.Type), Mode: fmt.Sprintf("%04o", e.Mode),
 					Owner: e.Owner, Group: e.Group, Product: p.Name, Subsystem: e.Subsystem,
 					Layer: d.layer(p.Name + ".idb"), Set: d.set, Symlink: e.Symlink, Mach: e.Mach,
+					Recovered: e.Recovered,
 				}}
 				if e.Type == 'f' {
 					it.rec.Layer = d.layer(p.Name + "." + e.Image())
