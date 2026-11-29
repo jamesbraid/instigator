@@ -26,7 +26,8 @@ func TestResolveCancelsDuringOneLongGzip(t *testing.T) {
 		t.Fatal(err)
 	}
 	archive := filepath.Join(t.TempDir(), "disc.image.gz")
-	if err := os.WriteFile(archive, bytes.Repeat(member.Bytes(), 64), 0o644); err != nil {
+	// 16 GiB inflated takes many seconds, so only a working cancel beats the bound.
+	if err := os.WriteFile(archive, bytes.Repeat(member.Bytes(), 256), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
@@ -55,8 +56,8 @@ func TestResolveCancelsDuringOneLongGzip(t *testing.T) {
 		if !errors.Is(err, context.Canceled) {
 			t.Fatalf("Resolve = %v, want context.Canceled", err)
 		}
-	case <-time.After(time.Second):
-		t.Fatal("Resolve still decompressing 1s after the cancel")
+	case <-time.After(3 * time.Second):
+		t.Fatal("Resolve still decompressing 3s after the cancel")
 	}
 	if left, _ := os.ReadDir(cache); len(left) > 0 {
 		t.Fatalf("cache holds %v after the cancel, want nothing", left)
