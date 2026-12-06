@@ -7,7 +7,7 @@ been tested](../README.md#what-has-been-tested).
 
 You need:
 
-- An Instigator binary for your host, or Go 1.27.1 or newer to build it.
+- An Instigator binary for your host, or Go 1.27 or newer to build it.
 - Your IRIX install images, including the matching boot and foundation media,
   or the published images the shipped configs point at.
 - The server's IPv4 address on the install network and the client's MAC and IP

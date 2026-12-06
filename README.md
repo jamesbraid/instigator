@@ -40,7 +40,7 @@ page](https://github.com/jamesbraid/instigator/releases) and unpack it.
 Release archives include the example configuration, ready-made configs, and
 these guides. Use the docs from the same release as your binary.
 
-To build from a checkout, use Go 1.27.1 or newer:
+To build from a checkout, use Go 1.27 or newer:
 
 ```sh
 go build -o instigator ./cmd/instigator

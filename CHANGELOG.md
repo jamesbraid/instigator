@@ -6,6 +6,9 @@ ones. Entries for 0.5.1 and earlier were rewritten from the original GitHub rele
 
 ## Unreleased
 
+Breaking:
+- Source builds require Go 1.27.4 or newer. Migration: upgrade Go before building from source.
+
 ## 0.7.0 - 2026-11-29
 
 Stopping Instigator now cleans up after itself, a killed run's leftovers are swept from the cache, and `extract` recovers more damaged manifests and checks file checksums.
