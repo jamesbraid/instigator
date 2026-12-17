@@ -168,3 +168,27 @@ func TestFSysReadDirSorted(t *testing.T) {
 		t.Errorf("ReadDir entries not sorted by name: %v", names)
 	}
 }
+
+// A name in Latin-1, as old IRIX discs carry, lists and opens.
+func TestFSysOpensNonUTF8Name(t *testing.T) {
+	img := efstest.New()
+	chord := img.AddFile(0o644, []byte("C major"))
+	img.SetRoot(map[string]uint32{"\xf8.chord": chord})
+	f, err := efs.Open(bytes.NewReader(img.Bytes()), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ents, err := fs.ReadDir(f.FSys(), ".")
+	if err != nil || len(ents) != 1 {
+		t.Fatalf("ReadDir = %v, %v", ents, err)
+	}
+	b, err := fs.ReadFile(f.FSys(), ents[0].Name())
+	if err != nil || string(b) != "C major" {
+		t.Errorf("ReadFile(%q) = %q, %v", ents[0].Name(), b, err)
+	}
+	for _, bad := range []string{"", "/x", "a//b", "..", "\xf8.chord/"} {
+		if _, err := f.FSys().Open(bad); !errors.Is(err, fs.ErrInvalid) {
+			t.Errorf("Open(%q) err = %v, want fs.ErrInvalid", bad, err)
+		}
+	}
+}

@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"path"
 	"sort"
+	"strings"
 	"time"
 )
 
@@ -35,7 +36,7 @@ type fsView struct{ fs *FS }
 // symlink. "." is the root; a name io/fs would never produce is ErrInvalid;
 // a name that is simply absent is ErrNotExist.
 func (v *fsView) resolve(op, name string) (*Inode, error) {
-	if !fs.ValidPath(name) {
+	if !validPath(name) {
 		return nil, &fs.PathError{Op: op, Path: name, Err: fs.ErrInvalid}
 	}
 	if name == "." {
@@ -219,4 +220,22 @@ func (d *fsDir) ReadDir(count int) ([]fs.DirEntry, error) {
 	}
 	d.off += count
 	return rest[:count], nil
+}
+
+// validPath is fs.ValidPath without its demand for UTF-8: IRIX discs carry
+// names in Latin-1, and a name ReadDir lists must open.
+func validPath(name string) bool {
+	if name == "." {
+		return true
+	}
+	for {
+		elem, rest, more := strings.Cut(name, "/")
+		if elem == "" || elem == "." || elem == ".." {
+			return false
+		}
+		if !more {
+			return true
+		}
+		name = rest
+	}
 }
