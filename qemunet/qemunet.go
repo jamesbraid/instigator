@@ -318,6 +318,20 @@ func (n *Network) DialStderr(ip net.IP, port int) (net.Conn, error) {
 	return c, nil
 }
 
+// Dial opens a TCP connection to a service on the guest.
+func (n *Network) Dial(ctx context.Context, addr netip.AddrPort) (net.Conn, error) {
+	ip := addr.Addr().Unmap()
+	if !ip.Is4() {
+		return nil, fmt.Errorf("qemunet: dial %s: not an IPv4 address", addr)
+	}
+	dst := tcpip.FullAddress{NIC: nicID, Addr: tcpip.AddrFrom4(ip.As4()), Port: addr.Port()}
+	c, err := gonet.DialContextTCP(ctx, n.stack, dst, ipv4.ProtocolNumber)
+	if err != nil {
+		return nil, fmt.Errorf("qemunet: dial %s: %w", addr, err)
+	}
+	return c, nil
+}
+
 // Close stops the frame pumps, closes the stream, and tears down the stack.
 func (n *Network) Close() error {
 	n.stop(nil)
