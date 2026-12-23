@@ -19,9 +19,7 @@ import (
 	"sync"
 	"time"
 
-	"irix.fans/instigator/internal/capture"
 	"irix.fans/instigator/internal/logging"
-	"irix.fans/instigator/internal/status"
 )
 
 // ErrNotFound is returned by a FileSystem when the path does not exist.
@@ -38,19 +36,44 @@ type File interface {
 	Size() int64
 }
 
-// Resolved is what ImageResolver reports: the backing image's filename and
-// the location within that image's own filesystem.
-type Resolved struct {
-	Image string
-	Path  string
-}
+// Phase says where in a transfer an Event falls.
+type Phase string
 
-// ImageResolver is optionally implemented by a FileSystem that can say
-// which image file and in-image path a served path came from, so a
-// recorded transfer names the backing image. A FileSystem that doesn't
-// back onto named media need not implement it.
-type ImageResolver interface {
-	ResolveImage(path string) (Resolved, error)
+const (
+	PhaseStart    Phase = "start"
+	PhaseProgress Phase = "progress" // at most one a second
+	PhaseEnd      Phase = "end"
+)
+
+// Result is how a transfer ended.
+type Result string
+
+const (
+	ResultOK            Result = "ok"
+	ResultUnackedFinal  Result = "unacked_final"  // all sent; the client never acked the last block
+	ResultClientStopped Result = "client_stopped" // the client sent ERROR after taking some data
+	ResultAborted       Result = "aborted"        // the client refused the file, or a send failed
+	ResultGaveUp        Result = "gaveup"         // the client stopped acking
+	ResultNotFound      Result = "notfound"
+	ResultError         Result = "error"
+)
+
+// Event reports on one transfer. A request that fails before any data is
+// sent, such as one for a missing file, has an end but no start.
+type Event struct {
+	Phase  Phase
+	Client netip.AddrPort
+	Name   string // as the client asked for it
+	Path   string // as passed to FileSystem.Open
+
+	Size        int64
+	BlockSize   int
+	Blocks      int
+	BytesSent   int64 // excludes retransmits
+	BytesAcked  int64
+	Retransmits int
+	Elapsed     time.Duration
+	Result      Result // set only at PhaseEnd
 }
 
 const (
@@ -114,16 +137,10 @@ type Server struct {
 	// send. A nil Logger is silent.
 	Logger *logging.Logger
 
-	// Recorder, when set, receives a tftp_transfer_end record for each
-	// completed or abandoned transfer. A nil Recorder is a no-op.
-	Recorder *capture.Recorder
-	// Status, when set, gets serve --json tftp lines: a start, progress at
-	// most once per progressEvery, and an end.
-	Status *status.Writer
-
-	// ClientName, when set, maps a client IP to its configured alias for
-	// the recorded transfer. Nil, or a miss, records the IP.
-	ClientName func(netip.Addr) string
+	// OnEvent, when set, is called as each transfer starts, progresses and
+	// ends. Calls for one transfer are in order; separate transfers call it
+	// concurrently. The transfer waits for it to return.
+	OnEvent func(Event)
 
 	mu     sync.Mutex
 	closed bool                    // set by Shutdown; stop spawning new transfers
@@ -449,21 +466,8 @@ func (s *Server) sendAndWaitAck(pc net.PacketConn, dst net.Addr, clientAP netip.
 	return false, false, "", retries
 }
 
-// progressEvery spaces a transfer's --json progress lines.
+// progressEvery spaces a transfer's progress events.
 var progressEvery = time.Second
-
-// transferClient is the client identity recorded for a transfer: the
-// configured alias when known, the IP otherwise.
-func (s *Server) transferClient(client *net.UDPAddr) string {
-	if s.ClientName != nil {
-		if a, ok := netip.AddrFromSlice(client.IP); ok {
-			if name := s.ClientName(a.Unmap()); name != "" {
-				return name
-			}
-		}
-	}
-	return client.IP.String()
-}
 
 // retryPolicy is the per-transfer retransmit budget with defaults applied:
 // the ordinary per-block interval and count, and the cheaper final-block
@@ -492,52 +496,22 @@ func (s *Server) serveFile(client *net.UDPAddr, name, mode string, opts map[stri
 	// PROMs disagree about the leading slash; accept both.
 	path := strings.TrimPrefix(name, "/")
 
-	// Transfer accounting for the capture record. These are read only by
-	// the deferred record below (registered only when capture is on), so
-	// they stay in scope across every early return and pick up their final
-	// values before it fires.
-	start := time.Now()
-	var (
-		size             int64
-		effBlockSize     = blockSize
-		blocksSent       int
-		bytesSent        int64 // put on the wire
-		bytesAcked       int64 // confirmed by the client
-		resendTotal      int
-		result           = "error"
-		image, imagePath string
-	)
-	if s.Recorder != nil {
-		if ir, ok := s.FS.(ImageResolver); ok {
-			if r, rerr := ir.ResolveImage(path); rerr == nil {
-				image, imagePath = r.Image, r.Path
-			}
-		}
-		clientID := s.transferClient(client)
-		defer func() {
-			s.Recorder.TFTPTransferEnd(capture.TransferRecord{
-				Client:      clientID,
-				Name:        name,
-				TreePath:    path,
-				Image:       image,
-				ImagePath:   imagePath,
-				Size:        size,
-				BlockSize:   effBlockSize,
-				Blocks:      blocksSent,
-				BytesSent:   bytesSent,
-				BytesAcked:  bytesAcked,
-				Retransmits: resendTotal,
-				DurationMS:  time.Since(start).Milliseconds(),
-				Result:      result,
-			})
-		}()
-	}
+	// Unmap keeps a v4-mapped v6 address comparing equal to its plain v4 form.
+	rawAP := client.AddrPort()
+	clientAP := netip.AddrPortFrom(rawAP.Addr().Unmap(), rawAP.Port())
 
-	statusClient := ""
-	if s.Status != nil {
-		statusClient = s.transferClient(client)
-		defer func() { s.Status.TFTP(statusClient, name, "end", size, bytesSent, result) }()
+	start := time.Now()
+	ev := Event{Client: clientAP, Name: name, Path: path, BlockSize: blockSize}
+	emit := func(phase Phase, result Result) {
+		if s.OnEvent == nil {
+			return
+		}
+		e := ev
+		e.Phase, e.Result, e.Elapsed = phase, result, time.Since(start)
+		s.OnEvent(e)
 	}
+	result := ResultError
+	defer func() { emit(PhaseEnd, result) }()
 
 	f, err := s.FS.Open(path)
 	if err != nil {
@@ -550,7 +524,7 @@ func (s *Server) serveFile(client *net.UDPAddr, name, mode string, opts map[stri
 		code := uint16(errNotDefined)
 		if errors.Is(err, ErrNotFound) {
 			code = errFileNotFound
-			result = "notfound"
+			result = ResultNotFound
 		}
 		s.sendError(pc, client, code, err.Error())
 		return
@@ -570,22 +544,17 @@ func (s *Server) serveFile(client *net.UDPAddr, name, mode string, opts map[stri
 	defer s.untrackXfer(pc)
 
 	retry, retries, finalRetries, finalTimeout := s.retryPolicy()
-	size = f.Size()
-	var oack []byte
-	oack, effBlockSize, retry = negotiateOptions(opts, size, effBlockSize, retry)
+	size := f.Size()
+	oack, effBlockSize, retry := negotiateOptions(opts, size, blockSize, retry)
+	ev.Size, ev.BlockSize = size, effBlockSize
 	if finalTimeout > retry {
 		finalTimeout = retry // a negotiated timeout bounds the final-block wait too
 	}
 
 	s.Logger.Infof("tftp: %s: sending %q (%d bytes) from port %d",
 		client, name, size, pc.LocalAddr().(*net.UDPAddr).Port)
-	s.Status.TFTP(statusClient, name, "start", size, 0, "")
+	emit(PhaseStart, "")
 	lastProgress := time.Now()
-
-	// Pre-converted once per transfer; Unmap keeps a v4-mapped v6 address
-	// comparing equal to its plain v4 form on the hot path below.
-	rawAP := client.AddrPort()
-	clientAP := netip.AddrPortFrom(rawAP.Addr().Unmap(), rawAP.Port())
 
 	data := make([]byte, 4+effBlockSize)
 	ack := make([]byte, 1500)
@@ -595,16 +564,16 @@ func (s *Server) serveFile(client *net.UDPAddr, name, mode string, opts map[stri
 			s.Logger.Debugf("tftp: %s: OACK %v", client, opts)
 		}
 		acked, aborted, clientErr, resends := s.sendAndWaitAck(pc, client, clientAP, ack, oack, 0, retry, retries)
-		resendTotal += resends
+		ev.Retransmits += resends
 		if aborted {
-			result = "aborted"
+			result = ResultAborted
 			if clientErr != "" {
 				s.Logger.Warnf("tftp: %s: %q: client sent %s", client, name, clientErr)
 			}
 			return
 		}
 		if !acked {
-			result = "gaveup"
+			result = ResultGaveUp
 			s.Logger.Warnf("tftp: %s: %q: no ACK for OACK, giving up", client, name)
 			return
 		}
@@ -643,25 +612,25 @@ func (s *Server) serveFile(client *net.UDPAddr, name, mode string, opts map[stri
 
 		// The block is put on the wire by sendAndWaitAck, so count it as
 		// transmitted before we know whether it was acked.
-		blocksSent++
-		bytesSent += want
+		ev.Blocks++
+		ev.BytesSent += want
 		acked, aborted, clientErr, resends := s.sendAndWaitAck(pc, client, clientAP, ack, pkt, block, blockTimeout, blockRetries)
-		resendTotal += resends
+		ev.Retransmits += resends
 		if acked {
-			bytesAcked += want
+			ev.BytesAcked += want
 		}
-		if s.Status != nil && time.Since(lastProgress) >= progressEvery {
+		if time.Since(lastProgress) >= progressEvery {
 			lastProgress = time.Now()
-			s.Status.TFTP(statusClient, name, "progress", size, bytesSent, "")
+			emit(PhaseProgress, "")
 		}
 		switch {
-		case aborted && clientErr != "" && bytesAcked > 0:
+		case aborted && clientErr != "" && ev.BytesAcked > 0:
 			// SGI PROMs read the part of dist/sa they need and stop this way.
-			result = "client_stopped"
-			s.Logger.Infof("tftp: %s: %q: client stopped after %d bytes (%s)", client, name, bytesAcked, clientErr)
+			result = ResultClientStopped
+			s.Logger.Infof("tftp: %s: %q: client stopped after %d bytes (%s)", client, name, ev.BytesAcked, clientErr)
 			return
 		case aborted:
-			result = "aborted"
+			result = ResultAborted
 			if clientErr != "" {
 				s.Logger.Warnf("tftp: %s: %q: client sent %s", client, name, clientErr)
 			}
@@ -669,15 +638,15 @@ func (s *Server) serveFile(client *net.UDPAddr, name, mode string, opts map[stri
 		case isFinal:
 			// Its own result so the summary doesn't warn on this expected case.
 			if acked {
-				result = "ok"
+				result = ResultOK
 				s.Logger.Infof("tftp: %s: %q done", client, name)
 			} else {
-				result = "unacked_final"
+				result = ResultUnackedFinal
 				s.Logger.Infof("tftp: %s: %q sent; final block unacked (client done)", client, name)
 			}
 			return
 		case !acked:
-			result = "gaveup"
+			result = ResultGaveUp
 			s.Logger.Warnf("tftp: %s: %q: no ACK for block %d, giving up", client, name, block)
 			return
 		}

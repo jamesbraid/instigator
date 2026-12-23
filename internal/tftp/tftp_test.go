@@ -3,17 +3,12 @@ package tftp
 import (
 	"bytes"
 	"encoding/binary"
-	"encoding/json"
 	"fmt"
 	"net"
 	"net/netip"
-	"slices"
 	"strings"
-	"sync"
 	"testing"
 	"time"
-
-	"irix.fans/instigator/internal/status"
 )
 
 // memFS serves in-memory files.
@@ -542,70 +537,14 @@ func TestRetransmitOnLostAck(t *testing.T) {
 	_ = from
 }
 
-// --json gets a start carrying the size, progress while blocks are acked,
-// and an end with the result.
-func TestStatusLinesTrackTheTransfer(t *testing.T) {
-	defer func(d time.Duration) { progressEvery = d }(progressEvery)
-	progressEvery = 0
-	var out lockedBuffer
-	content := bytes.Repeat([]byte("z"), 1100)
-	addr := startServer(t, &Server{FS: memFS{"f": content}, Status: status.New(&out)})
-	fetch(t, addr, "f")
-
-	deadline := time.Now().Add(2 * time.Second)
-	for !strings.Contains(out.String(), `"phase":"end"`) && time.Now().Before(deadline) {
-		time.Sleep(10 * time.Millisecond)
-	}
-	var phases []string
-	for _, l := range strings.Split(strings.TrimSpace(out.String()), "\n") {
-		var m struct {
-			Phase     string
-			Size      int64
-			BytesSent int64 `json:"bytes_sent"`
-			Result    string
-		}
-		if err := json.Unmarshal([]byte(l), &m); err != nil {
-			t.Fatalf("line %q: %v", l, err)
-		}
-		if m.Size != 1100 {
-			t.Errorf("line %q: size %d, want 1100", l, m.Size)
-		}
-		phases = append(phases, m.Phase)
-		if m.Phase == "end" && (m.Result != "ok" || m.BytesSent != 1100) {
-			t.Errorf("end line %q, want result ok after 1100 bytes", l)
-		}
-	}
-	if want := []string{"start", "progress", "progress", "progress", "end"}; !slices.Equal(phases, want) {
-		t.Errorf("phases %v, want %v", phases, want)
-	}
-}
-
-type lockedBuffer struct {
-	mu sync.Mutex
-	b  bytes.Buffer
-}
-
-func (l *lockedBuffer) Write(p []byte) (int, error) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return l.b.Write(p)
-}
-
-func (l *lockedBuffer) String() string {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return l.b.String()
-}
-
 // A PROM that has read what it needs ends with an ERROR; one that refuses
 // the file sends ERROR before acking anything. Only the first is normal.
 func TestClientErrorAfterDataIsClientStopped(t *testing.T) {
 	for _, tc := range []struct {
 		acks int
-		want string
-	}{{1, "client_stopped"}, {0, "aborted"}} {
-		var out lockedBuffer
-		addr := startServer(t, &Server{FS: memFS{"sa": bytes.Repeat([]byte("s"), 2048)}, Status: status.New(&out)})
+		want Result
+	}{{1, ResultClientStopped}, {0, ResultAborted}} {
+		addr, ch := startWithEvents(t, &Server{FS: memFS{"sa": bytes.Repeat([]byte("s"), 2048)}})
 		c, err := net.ListenPacket("udp", "127.0.0.1:0")
 		if err != nil {
 			t.Fatal(err)
@@ -625,12 +564,9 @@ func TestClientErrorAfterDataIsClientStopped(t *testing.T) {
 			}
 			c.WriteTo([]byte{0, 4, buf[2], buf[3]}, from)
 		}
-		deadline := time.Now().Add(2 * time.Second)
-		for !strings.Contains(out.String(), `"phase":"end"`) && time.Now().Before(deadline) {
-			time.Sleep(10 * time.Millisecond)
-		}
-		if !strings.Contains(out.String(), `"result":"`+tc.want+`"`) {
-			t.Errorf("after %d acks: %s, want result %s", tc.acks, out.String(), tc.want)
+		evs := untilEnd(t, ch)
+		if got := evs[len(evs)-1].Result; got != tc.want {
+			t.Errorf("after %d acks: result %s, want %s", tc.acks, got, tc.want)
 		}
 	}
 }

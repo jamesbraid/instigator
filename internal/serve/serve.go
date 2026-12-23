@@ -133,22 +133,6 @@ func (f treeFS) Open(path string) (tftp.File, error) {
 	return file, nil
 }
 
-// ResolveImage implements tftp.ImageResolver, so a recorded boot transfer
-// names the layer and in-layer path a served path came from, resolving
-// through the same tree.Resolve every served file does.
-func (f treeFS) ResolveImage(path string) (tftp.Resolved, error) {
-	origin, err := f.t.Resolve(fsName(path))
-	if err != nil {
-		return tftp.Resolved{}, err
-	}
-	switch origin.Kind {
-	case vfs.OriginImage, vfs.OriginDirectory:
-		return tftp.Resolved{Image: origin.Source, Path: origin.Path}, nil
-	default:
-		return tftp.Resolved{}, fmt.Errorf("%s: not backed by media", path)
-	}
-}
-
 // cmdFS adapts the install-set tree to the rsh command interpreter's
 // filesystem interface.
 type cmdFS struct {
@@ -517,14 +501,12 @@ func Start(cfg *config.Config, logger *logging.Logger, opts ...Option) (*Servers
 
 	if cfg.Services.TFTP.Enabled {
 		srv := &tftp.Server{
-			FS:         treeFS{tree},
-			AllowIP:    allow,
-			PortMin:    cfg.Services.TFTP.PortRange[0],
-			PortMax:    cfg.Services.TFTP.PortRange[1],
-			Logger:     logger,
-			Recorder:   s.rec,
-			Status:     o.status,
-			ClientName: func(a netip.Addr) string { return aliasByIP[a] },
+			FS:      treeFS{tree},
+			AllowIP: allow,
+			PortMin: cfg.Services.TFTP.PortRange[0],
+			PortMax: cfg.Services.TFTP.PortRange[1],
+			Logger:  logger,
+			OnEvent: tftpEvents(tree, s.rec, o.status, aliasByIP),
 		}
 		var pc net.PacketConn
 		if o.network != nil {
