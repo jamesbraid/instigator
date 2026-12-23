@@ -11,8 +11,8 @@ import (
 
 	"irix.fans/instigator/internal/capture"
 	"irix.fans/instigator/internal/instcmd"
-	"irix.fans/instigator/internal/logging"
 	"irix.fans/instigator/internal/status"
+	"irix.fans/instigator/logging"
 )
 
 const installReturnPrefix = "__instigator/attempts/"

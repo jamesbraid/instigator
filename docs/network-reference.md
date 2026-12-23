@@ -107,11 +107,11 @@ Observed with IRIX 6.5.30:
 
 The private network is the Ethernet segment Instigator builds for one QEMU
 machine, with no host privileges: a user-space IPv4 stack (gVisor's
-netstack, in `internal/qemunet`) attached to the machine's NIC over a byte
+netstack, in `qemunet`) attached to the machine's NIC over a byte
 stream. `serve` runs the install services on it, and `serve --share` and
 `share --network-socket` or `--network-tcp` add portmap, MOUNT and NFS.
 Another implementation of the segment must behave as this section states.
-The frame transcripts under `internal/qemunet/testdata/transcripts` pin the
+The frame transcripts under `qemunet/testdata/transcripts` pin the
 parts a test can pin.
 
 ### The link
@@ -289,7 +289,7 @@ under [ARP and ICMP](#arp-and-icmp).
 
 ### Transcripts
 
-`internal/qemunet/testdata/transcripts/*.txt` hold one segment each,
+`qemunet/testdata/transcripts/*.txt` hold one segment each,
 configured by their header, and replay the same way as the RPC transcripts:
 
 ```text
@@ -319,7 +319,7 @@ none
   send more, or ask on its own (ARP for an address it must resolve), is
   not in the files, because the extra frames' timing is the netstack's.
 
-`go test ./internal/qemunet -run TestFrameTranscripts -update` rewrites the
+`go test ./qemunet -run TestFrameTranscripts -update` rewrites the
 files from the stack. The files cover ARP, ICMP echo and port unreachable,
 BOOTP and DHCP with and without a host name, DHCP refusals, and ignored
 traffic. The DHCP files include the DISCOVER and REQUEST IRIX's `proclaim`
@@ -363,7 +363,7 @@ Origin 200 machine, private mode, Origami 0.4.1, `serve --share` and
   Another implementation replays every transcript over UDP and TCP and must
   produce identical bytes.
 - **Frame transcripts.** The private network's frames have their own
-  transcripts, under `internal/qemunet/testdata/transcripts`, read the
+  transcripts, under `qemunet/testdata/transcripts`, read the
   same way. See [Transcripts](#transcripts).
 
 ## Transcript format

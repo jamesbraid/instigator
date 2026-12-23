@@ -6,6 +6,9 @@ ones. Entries for 0.5.1 and earlier were rewritten from the original GitHub rele
 
 ## Unreleased
 
+Features:
+- tftp, logging, qemunet: these packages can now be imported by other Go programs. `tftp.Server.OnEvent` reports each transfer as it starts, progresses and ends.
+
 ## 0.8.0 - 2026-12-28
 
 The Go module is now `irix.fans/instigator`. The program itself behaves as in 0.7.1.

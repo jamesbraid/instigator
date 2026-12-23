@@ -10,7 +10,7 @@ import (
 
 	"golang.org/x/sys/windows"
 
-	"irix.fans/instigator/internal/logging"
+	"irix.fans/instigator/logging"
 )
 
 var (

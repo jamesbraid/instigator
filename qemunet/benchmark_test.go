@@ -15,7 +15,7 @@ import (
 	"time"
 
 	"irix.fans/instigator/internal/instcmd"
-	"irix.fans/instigator/internal/logging"
+	"irix.fans/instigator/logging"
 )
 
 type measuredConn struct {

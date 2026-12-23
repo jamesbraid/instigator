@@ -20,7 +20,7 @@ import (
 	"irix.fans/instigator/inst"
 	"irix.fans/instigator/internal/config"
 	"irix.fans/instigator/internal/insttest"
-	"irix.fans/instigator/internal/logging"
+	"irix.fans/instigator/logging"
 )
 
 type ent = insttest.Entry

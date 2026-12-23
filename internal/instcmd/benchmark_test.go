@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"irix.fans/instigator/internal/logging"
+	"irix.fans/instigator/logging"
 )
 
 type writeCounter struct {

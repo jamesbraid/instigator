@@ -17,8 +17,8 @@ import (
 	"time"
 
 	"irix.fans/instigator/efs/efstest"
-	"irix.fans/instigator/internal/qemunet"
 	"irix.fans/instigator/internal/status"
+	"irix.fans/instigator/qemunet"
 )
 
 type lockedBuffer struct {

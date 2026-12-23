@@ -12,10 +12,10 @@ import (
 	"strings"
 	"sync"
 
-	"irix.fans/instigator/internal/logging"
-	"irix.fans/instigator/internal/qemunet"
 	"irix.fans/instigator/internal/sharefs"
+	"irix.fans/instigator/logging"
 	"irix.fans/instigator/nfs"
+	"irix.fans/instigator/qemunet"
 )
 
 // privateEndpoint is where a machine's QEMU stream backend connects:

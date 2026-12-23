@@ -20,8 +20,8 @@ import (
 	"github.com/cavaliergopher/grab/v3"
 	extract "github.com/hashicorp/go-extract"
 
-	"irix.fans/instigator/internal/logging"
 	"irix.fans/instigator/internal/vfs"
+	"irix.fans/instigator/logging"
 )
 
 // maxExtractBytes bounds both the archive we feed the extractor and the total

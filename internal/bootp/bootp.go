@@ -21,8 +21,8 @@ import (
 	"golang.org/x/net/ipv4"
 
 	"irix.fans/instigator/internal/capture"
-	"irix.fans/instigator/internal/logging"
 	"irix.fans/instigator/internal/status"
+	"irix.fans/instigator/logging"
 )
 
 const packetLen = 300

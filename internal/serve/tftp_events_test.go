@@ -8,7 +8,7 @@ import (
 
 	"irix.fans/instigator/internal/capture"
 	"irix.fans/instigator/internal/status"
-	"irix.fans/instigator/internal/tftp"
+	"irix.fans/instigator/tftp"
 )
 
 func TestTFTPEventsReachStatusAndCapture(t *testing.T) {

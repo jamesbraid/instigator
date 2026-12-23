@@ -17,7 +17,7 @@ import (
 	"irix.fans/instigator/internal/config"
 	"irix.fans/instigator/internal/instcmd"
 	"irix.fans/instigator/internal/instscript"
-	"irix.fans/instigator/internal/logging"
+	"irix.fans/instigator/logging"
 )
 
 func sourcedPath(t *testing.T, body string) string {

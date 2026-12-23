@@ -15,7 +15,7 @@ import (
 	"strings"
 
 	"irix.fans/instigator/inst"
-	"irix.fans/instigator/internal/logging"
+	"irix.fans/instigator/logging"
 )
 
 // writer carries out the writes plan left pending.

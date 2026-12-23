@@ -19,7 +19,7 @@ import (
 	"sync"
 	"time"
 
-	"irix.fans/instigator/internal/logging"
+	"irix.fans/instigator/logging"
 )
 
 // ErrNotFound is returned by a FileSystem when the path does not exist.

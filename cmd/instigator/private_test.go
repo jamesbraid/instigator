@@ -17,8 +17,8 @@ import (
 
 	"github.com/urfave/cli/v3"
 	"irix.fans/instigator/efs/efstest"
-	"irix.fans/instigator/internal/qemunet"
 	"irix.fans/instigator/internal/sharefs"
+	"irix.fans/instigator/qemunet"
 )
 
 func TestParseShareSpecs(t *testing.T) {

@@ -4,7 +4,7 @@ import (
 	"sync"
 	"time"
 
-	"irix.fans/instigator/internal/logging"
+	"irix.fans/instigator/logging"
 )
 
 // writeWatch logs when a write to the stream blocks past a threshold, and

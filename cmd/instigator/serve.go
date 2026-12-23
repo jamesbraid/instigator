@@ -13,11 +13,11 @@ import (
 	sdnotify "github.com/coreos/go-systemd/v22/daemon"
 
 	"irix.fans/instigator/internal/config"
-	"irix.fans/instigator/internal/logging"
-	"irix.fans/instigator/internal/qemunet"
 	"irix.fans/instigator/internal/serve"
 	"irix.fans/instigator/internal/status"
+	"irix.fans/instigator/logging"
 	"irix.fans/instigator/nfs"
+	"irix.fans/instigator/qemunet"
 )
 
 // run serves until a signal stops it. The log goes to stderr because a

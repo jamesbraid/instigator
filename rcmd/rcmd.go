@@ -22,7 +22,7 @@ import (
 	"sync"
 	"time"
 
-	"irix.fans/instigator/internal/logging"
+	"irix.fans/instigator/logging"
 )
 
 // maxRequest bounds the request head (port + three strings). Real inst

@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"irix.fans/instigator/internal/logging"
+	"irix.fans/instigator/logging"
 	"mvdan.cc/sh/v3/syntax"
 )
 
@@ -880,7 +880,7 @@ func TestShellLsPlainStaysNameOnly(t *testing.T) {
 }
 
 // logLineRE matches one leveled log line: an ISO8601 timestamp, a
-// level word, then the message - the same shape internal/logging's own
+// level word, then the message - the same shape logging's own
 // tests check.
 var logLineRE = regexp.MustCompile(`(?m)^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2}) +(DEBUG|INFO|WARN|ERROR) +(.*)$`)
 

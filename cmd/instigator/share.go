@@ -20,9 +20,9 @@ import (
 
 	"irix.fans/instigator/internal/bootp"
 	"irix.fans/instigator/internal/config"
-	"irix.fans/instigator/internal/logging"
-	"irix.fans/instigator/internal/qemunet"
+	"irix.fans/instigator/logging"
 	"irix.fans/instigator/nfs"
+	"irix.fans/instigator/qemunet"
 )
 
 // shareOptions is the share command's flags.

@@ -5,8 +5,8 @@ import (
 
 	"irix.fans/instigator/internal/capture"
 	"irix.fans/instigator/internal/status"
-	"irix.fans/instigator/internal/tftp"
 	"irix.fans/instigator/internal/vfs"
+	"irix.fans/instigator/tftp"
 )
 
 // tftpEvents sends each transfer to the --json stream and, once it ends, to

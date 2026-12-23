@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"irix.fans/instigator/internal/logging"
+	"irix.fans/instigator/logging"
 	"irix.fans/instigator/nfs"
 )
 

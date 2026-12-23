@@ -18,8 +18,8 @@ import (
 	"testing"
 	"time"
 
-	"irix.fans/instigator/internal/logging"
 	"irix.fans/instigator/internal/vfs"
+	"irix.fans/instigator/logging"
 )
 
 // fastRetry keeps the backoff and stall deadline small enough for tests while

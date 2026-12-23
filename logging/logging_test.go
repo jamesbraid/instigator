@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"irix.fans/instigator/internal/logging"
+	"irix.fans/instigator/logging"
 )
 
 // lineRE matches one log line: an RFC3339/ISO8601 timestamp, a level

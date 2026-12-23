@@ -63,6 +63,6 @@ frame pumps. Both endpoints use Go netstack, so they measure adapter cost rather
 than QEMU or IRIX performance.
 
 ```sh
-go test ./internal/qemunet -run '^$' -bench BenchmarkShellTransfer -benchmem -benchtime=100x
+go test ./qemunet -run '^$' -bench BenchmarkShellTransfer -benchmem -benchtime=100x
 go test ./internal/instcmd -run '^$' -bench BenchmarkShellDD -benchmem -benchtime=100x
 ```

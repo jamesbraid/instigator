@@ -12,7 +12,7 @@ import (
 
 	"github.com/urfave/cli/v3"
 	"irix.fans/instigator/internal/extract"
-	"irix.fans/instigator/internal/logging"
+	"irix.fans/instigator/logging"
 )
 
 // newRoot builds the command tree.

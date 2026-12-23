@@ -17,8 +17,8 @@ import (
 	"irix.fans/instigator/efs/efstest"
 	"irix.fans/instigator/internal/config"
 	"irix.fans/instigator/internal/instcmd"
-	"irix.fans/instigator/internal/logging"
-	"irix.fans/instigator/internal/tftp"
+	"irix.fans/instigator/logging"
+	"irix.fans/instigator/tftp"
 )
 
 // testLogWriter routes leveled log lines to t.Log, so a test failure's

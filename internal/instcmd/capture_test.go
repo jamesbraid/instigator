@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"irix.fans/instigator/internal/capture"
-	"irix.fans/instigator/internal/logging"
+	"irix.fans/instigator/logging"
 )
 
 // captureEvents runs a script through RunShell with capture enabled and

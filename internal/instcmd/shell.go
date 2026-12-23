@@ -17,7 +17,7 @@ import (
 	"time"
 
 	"irix.fans/instigator/internal/capture"
-	"irix.fans/instigator/internal/logging"
+	"irix.fans/instigator/logging"
 	"mvdan.cc/sh/v3/expand"
 	"mvdan.cc/sh/v3/interp"
 	"mvdan.cc/sh/v3/syntax"

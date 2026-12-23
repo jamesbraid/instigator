@@ -17,7 +17,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"irix.fans/instigator/internal/logging"
+	"irix.fans/instigator/logging"
 )
 
 // Errors an FS returns; each maps to an NFS status code.

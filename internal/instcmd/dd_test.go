@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"irix.fans/instigator/internal/logging"
+	"irix.fans/instigator/logging"
 	"mvdan.cc/sh/v3/interp"
 )
 

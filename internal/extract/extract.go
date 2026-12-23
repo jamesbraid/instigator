@@ -18,9 +18,9 @@ import (
 
 	"irix.fans/instigator/inst"
 	"irix.fans/instigator/internal/config"
-	"irix.fans/instigator/internal/logging"
 	"irix.fans/instigator/internal/mediatree"
 	"irix.fans/instigator/internal/vfs"
+	"irix.fans/instigator/logging"
 )
 
 // Options selects what is extracted. An entry is kept when it passes both

@@ -10,9 +10,9 @@ import (
 	"path/filepath"
 
 	"irix.fans/instigator/internal/config"
-	"irix.fans/instigator/internal/logging"
 	"irix.fans/instigator/internal/source"
 	"irix.fans/instigator/internal/vfs"
+	"irix.fans/instigator/logging"
 )
 
 // Build opens every set in sets, fetching remote layers through cacheDir

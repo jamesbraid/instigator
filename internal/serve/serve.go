@@ -30,13 +30,13 @@ import (
 	"irix.fans/instigator/internal/config"
 	"irix.fans/instigator/internal/instcmd"
 	"irix.fans/instigator/internal/instscript"
-	"irix.fans/instigator/internal/logging"
 	"irix.fans/instigator/internal/mediatree"
 	"irix.fans/instigator/internal/source"
 	"irix.fans/instigator/internal/status"
-	"irix.fans/instigator/internal/tftp"
 	"irix.fans/instigator/internal/vfs"
+	"irix.fans/instigator/logging"
 	"irix.fans/instigator/rcmd"
+	"irix.fans/instigator/tftp"
 )
 
 // defaultRSHIdleTimeout bounds how long a silent rsh session is tolerated
@@ -215,7 +215,7 @@ func (f cmdFS) ResolveImage(path string) (instcmd.Resolved, error) {
 // Network supplies the sockets the services run on, so the same services
 // serve the host network or an injected private segment. When one is set with
 // WithNetwork, Start binds bootp, tftp, and rsh through it instead of the host
-// stack; the QEMU private network (internal/qemunet) is one implementation.
+// stack; the QEMU private network (qemunet) is one implementation.
 type Network interface {
 	// ListenPacket binds a UDP packet conn to port (bootp 67, tftp 69, and
 	// each tftp data transfer). It is broadcast-capable so a BOOTP reply can

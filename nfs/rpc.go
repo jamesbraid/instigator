@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"irix.fans/instigator/internal/logging"
+	"irix.fans/instigator/logging"
 )
 
 // ONC-RPC constants (RFC 5531).
