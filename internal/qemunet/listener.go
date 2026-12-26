@@ -96,7 +96,7 @@ func ListenTCP(address string, cfg Config) (*Listener, error) {
 // Accept waits for one machine to connect and returns its private Network.
 // An unproven holder receives frames immediately but yields to the first valid Ethernet sender.
 func (l *Listener) Accept() (*Network, error) {
-	c, err := l.ln.Accept()
+	c, err := l.acceptConn()
 	if err != nil {
 		return nil, err
 	}
@@ -145,13 +145,29 @@ func (l *Listener) Close() error {
 
 func (l *Listener) acceptLoop(s *streamSlot) {
 	for {
-		c, err := l.ln.Accept()
+		c, err := l.acceptConn()
 		if err != nil {
 			return
 		}
 		if !s.add(c, l) {
 			c.Close()
 		}
+	}
+}
+
+func (l *Listener) acceptConn() (net.Conn, error) {
+	for {
+		c, err := l.ln.Accept()
+		if err != nil {
+			return nil, err
+		}
+		if tc, ok := c.(*net.TCPConn); ok {
+			if err := checkTCPPeer(tc, l.cfg.Logger); err != nil {
+				c.Close()
+				continue
+			}
+		}
+		return c, nil
 	}
 }
 
