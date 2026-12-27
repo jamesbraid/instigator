@@ -6,11 +6,20 @@ ones. Entries for 0.5.1 and earlier were rewritten from the original GitHub rele
 
 ## Unreleased
 
+## 0.7.1 - 2026-12-26
+
+Private network listeners now keep active guest sessions isolated and check loopback peer ownership on Windows, and EFS reads non-UTF-8 file names.
+
 Breaking:
 - Source builds require Go 1.27.4 or newer. Migration: upgrade Go before building from source.
 
 Features:
 - dvh: `Header.OfType` lists a volume header's partitions of one type, largest first, and `TypeBSD` names the BSD file system on MIPS RISC/os discs.
+
+Fixes:
+- efs: directory lookups and reads now accept names that are not valid UTF-8.
+- qemunet: a stray connection that never sends a valid Ethernet frame no longer displaces a live guest session on `--network-tcp` or `--network-socket`.
+- qemunet: `--network-tcp` on Windows verifies that loopback peers belong to the same user account as Instigator.
 
 ## 0.7.0 - 2026-11-29
 
