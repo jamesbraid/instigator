@@ -6,10 +6,12 @@ ones. Entries for 0.5.1 and earlier were rewritten from the original GitHub rele
 
 ## Unreleased
 
-The Go module is now `irix.fans/instigator`.
+## 0.8.0 - 2026-12-28
+
+The Go module is now `irix.fans/instigator`. The program itself behaves as in 0.7.1.
 
 Breaking:
-- The module path changed from `github.com/jamesbraid/instigator`. Migration: replace that prefix with `irix.fans/instigator` in imports, then run `go get irix.fans/instigator@latest`.
+- The Go module path changed from `github.com/jamesbraid/instigator`, because the repository moved to `github.com/irixfans/instigator`. Only Go code that imports Instigator's packages, or `go install`, is affected. Migration: replace the old prefix with `irix.fans/instigator` in imports, then run `go get irix.fans/instigator@v0.8.0`.
 
 ## 0.7.1 - 2026-12-26
 
