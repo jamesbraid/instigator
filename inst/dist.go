@@ -31,7 +31,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/jamesbraid/instigator/unixcompress"
+	"irix.fans/instigator/unixcompress"
 )
 
 const (

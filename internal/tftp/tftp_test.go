@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jamesbraid/instigator/internal/status"
+	"irix.fans/instigator/internal/status"
 )
 
 // memFS serves in-memory files.

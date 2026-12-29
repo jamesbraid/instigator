@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jamesbraid/instigator/internal/tftp"
+	"irix.fans/instigator/internal/tftp"
 )
 
 // memFS is an in-memory tftp.FileSystem for the functional tests.

@@ -5,10 +5,10 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/jamesbraid/instigator/efs/efstest"
-	"github.com/jamesbraid/instigator/internal/nfsexport"
-	"github.com/jamesbraid/instigator/internal/source"
-	"github.com/jamesbraid/instigator/internal/vfs"
+	"irix.fans/instigator/efs/efstest"
+	"irix.fans/instigator/internal/nfsexport"
+	"irix.fans/instigator/internal/source"
+	"irix.fans/instigator/internal/vfs"
 )
 
 // TestNodeModeCarriesSpecialBits: an EFS file that carries setuid,

@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jamesbraid/instigator/internal/logging"
+	"irix.fans/instigator/internal/logging"
 	"mvdan.cc/sh/v3/syntax"
 )
 

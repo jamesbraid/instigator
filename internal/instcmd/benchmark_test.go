@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jamesbraid/instigator/internal/logging"
+	"irix.fans/instigator/internal/logging"
 )
 
 type writeCounter struct {

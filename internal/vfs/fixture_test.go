@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/jamesbraid/instigator/efs/efstest"
+	"irix.fans/instigator/efs/efstest"
 )
 
 // makeImage writes a CD image at dir/name whose EFS holds files, keyed by

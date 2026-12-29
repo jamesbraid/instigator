@@ -20,9 +20,9 @@ import (
 
 	"golang.org/x/net/ipv4"
 
-	"github.com/jamesbraid/instigator/internal/capture"
-	"github.com/jamesbraid/instigator/internal/logging"
-	"github.com/jamesbraid/instigator/internal/status"
+	"irix.fans/instigator/internal/capture"
+	"irix.fans/instigator/internal/logging"
+	"irix.fans/instigator/internal/status"
 )
 
 const packetLen = 300

@@ -16,8 +16,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/jamesbraid/instigator/internal/capture"
-	"github.com/jamesbraid/instigator/internal/logging"
+	"irix.fans/instigator/internal/capture"
+	"irix.fans/instigator/internal/logging"
 	"mvdan.cc/sh/v3/expand"
 	"mvdan.cc/sh/v3/interp"
 	"mvdan.cc/sh/v3/syntax"

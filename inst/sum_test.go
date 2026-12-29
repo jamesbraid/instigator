@@ -9,7 +9,7 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/jamesbraid/instigator/internal/insttest"
+	"irix.fans/instigator/internal/insttest"
 )
 
 // The vectors are the output of coreutils sum -r, which the manifest's sum()

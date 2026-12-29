@@ -18,8 +18,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jamesbraid/instigator/internal/logging"
-	"github.com/jamesbraid/instigator/internal/vfs"
+	"irix.fans/instigator/internal/logging"
+	"irix.fans/instigator/internal/vfs"
 )
 
 // fastRetry keeps the backoff and stall deadline small enough for tests while

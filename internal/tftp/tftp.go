@@ -19,9 +19,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/jamesbraid/instigator/internal/capture"
-	"github.com/jamesbraid/instigator/internal/logging"
-	"github.com/jamesbraid/instigator/internal/status"
+	"irix.fans/instigator/internal/capture"
+	"irix.fans/instigator/internal/logging"
+	"irix.fans/instigator/internal/status"
 )
 
 // ErrNotFound is returned by a FileSystem when the path does not exist.

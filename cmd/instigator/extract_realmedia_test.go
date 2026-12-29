@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jamesbraid/instigator/internal/extract"
+	"irix.fans/instigator/internal/extract"
 )
 
 // Real IRIX media, never committed. The test skips unless every image is

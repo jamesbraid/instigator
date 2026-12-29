@@ -14,11 +14,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jamesbraid/instigator/efs/efstest"
-	"github.com/jamesbraid/instigator/internal/config"
-	"github.com/jamesbraid/instigator/internal/instcmd"
-	"github.com/jamesbraid/instigator/internal/logging"
-	"github.com/jamesbraid/instigator/internal/tftp"
+	"irix.fans/instigator/efs/efstest"
+	"irix.fans/instigator/internal/config"
+	"irix.fans/instigator/internal/instcmd"
+	"irix.fans/instigator/internal/logging"
+	"irix.fans/instigator/internal/tftp"
 )
 
 // testLogWriter routes leveled log lines to t.Log, so a test failure's

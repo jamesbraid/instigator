@@ -5,7 +5,7 @@ package sharefs
 import (
 	"syscall"
 
-	"github.com/jamesbraid/instigator/nfs"
+	"irix.fans/instigator/nfs"
 )
 
 // errnos maps host errors that fs's own sentinels don't cover.

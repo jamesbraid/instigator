@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jamesbraid/instigator/internal/logging"
+	"irix.fans/instigator/internal/logging"
 )
 
 type lockedBuffer struct {

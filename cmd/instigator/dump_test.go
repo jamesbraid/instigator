@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jamesbraid/instigator/efs/efstest"
+	"irix.fans/instigator/efs/efstest"
 )
 
 func writeDumpImage(t *testing.T, img *efstest.Builder) string {

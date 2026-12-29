@@ -10,10 +10,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jamesbraid/instigator/efs/efstest"
-	"github.com/jamesbraid/instigator/internal/config"
-	"github.com/jamesbraid/instigator/internal/instscript"
-	"github.com/jamesbraid/instigator/internal/logging"
+	"irix.fans/instigator/efs/efstest"
+	"irix.fans/instigator/internal/config"
+	"irix.fans/instigator/internal/instscript"
+	"irix.fans/instigator/internal/logging"
 )
 
 // primaryImage writes the image the first set's first layer draws from.

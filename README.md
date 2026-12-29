@@ -36,7 +36,7 @@ ports. Install services and shares can run together or separately.
 ## Get Instigator
 
 Download an archive for your host from the [releases
-page](https://github.com/jamesbraid/instigator/releases) and unpack it.
+page](https://github.com/irixfans/instigator/releases) and unpack it.
 Release archives include the example configuration, ready-made configs, and
 these guides. Use the docs from the same release as your binary.
 

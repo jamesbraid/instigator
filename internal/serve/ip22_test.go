@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jamesbraid/instigator/efs/efstest"
-	"github.com/jamesbraid/instigator/internal/config"
+	"irix.fans/instigator/efs/efstest"
+	"irix.fans/instigator/internal/config"
 )
 
 // tftpGet reads one file the way a PROM does: 512-byte blocks, each acked,

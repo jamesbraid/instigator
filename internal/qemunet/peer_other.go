@@ -5,7 +5,7 @@ package qemunet
 import (
 	"net"
 
-	"github.com/jamesbraid/instigator/internal/logging"
+	"irix.fans/instigator/internal/logging"
 )
 
 func checkTCPPeer(*net.TCPConn, *logging.Logger) error { return nil }

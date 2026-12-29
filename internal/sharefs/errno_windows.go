@@ -1,8 +1,8 @@
 package sharefs
 
 import (
-	"github.com/jamesbraid/instigator/nfs"
 	"golang.org/x/sys/windows"
+	"irix.fans/instigator/nfs"
 )
 
 // errnos maps host errors that fs's own sentinels don't cover.

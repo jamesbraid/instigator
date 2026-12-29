@@ -8,8 +8,8 @@ import (
 	"sort"
 	"testing"
 
-	"github.com/jamesbraid/instigator/efs"
-	"github.com/jamesbraid/instigator/efs/efstest"
+	"irix.fans/instigator/efs"
+	"irix.fans/instigator/efs/efstest"
 )
 
 func fsysFixture(t *testing.T) fs.FS {

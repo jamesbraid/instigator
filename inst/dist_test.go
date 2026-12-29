@@ -11,9 +11,9 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/jamesbraid/instigator/internal/insttest"
-	"github.com/jamesbraid/instigator/unixcompress"
-	"github.com/jamesbraid/instigator/unixpack"
+	"irix.fans/instigator/internal/insttest"
+	"irix.fans/instigator/unixcompress"
+	"irix.fans/instigator/unixpack"
 )
 
 func readAll(t *testing.T, r io.Reader) string {

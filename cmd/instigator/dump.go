@@ -10,8 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/jamesbraid/instigator/efs"
-	"github.com/jamesbraid/instigator/internal/vfs"
+	"irix.fans/instigator/efs"
+	"irix.fans/instigator/internal/vfs"
 )
 
 // runDump extracts image's srcPath tree to outdir on the host - the

@@ -12,8 +12,8 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/jamesbraid/instigator/internal/extract"
-	"github.com/jamesbraid/instigator/internal/insttest"
+	"irix.fans/instigator/internal/extract"
+	"irix.fans/instigator/internal/insttest"
 )
 
 type manifestLine struct {

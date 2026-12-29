@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jamesbraid/instigator/internal/sharefs"
-	"github.com/jamesbraid/instigator/nfs"
+	"irix.fans/instigator/internal/sharefs"
+	"irix.fans/instigator/nfs"
 )
 
 // A UDP client that hears no reply sends the same call again. A second

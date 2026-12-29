@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jamesbraid/instigator/internal/config"
+	"irix.fans/instigator/internal/config"
 )
 
 // withAddons returns the config text with its commented addons list

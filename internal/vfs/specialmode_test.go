@@ -3,7 +3,7 @@ package vfs
 import (
 	"testing"
 
-	"github.com/jamesbraid/instigator/efs/efstest"
+	"irix.fans/instigator/efs/efstest"
 )
 
 // TestBuildPreservesSpecialModeBitsFromImage: an EFS regular file that

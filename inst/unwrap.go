@@ -5,8 +5,8 @@ import (
 	"io"
 	"strings"
 
-	"github.com/jamesbraid/instigator/unixcompress"
-	"github.com/jamesbraid/instigator/unixpack"
+	"irix.fans/instigator/unixcompress"
+	"irix.fans/instigator/unixpack"
 )
 
 // Unwrap removes installed compression from a file: a name ending in ".z"

@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jamesbraid/instigator/internal/capture"
+	"irix.fans/instigator/internal/capture"
 )
 
 func waitForEvent(t *testing.T, dir, name string) map[string]any {

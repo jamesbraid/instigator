@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jamesbraid/instigator/internal/capture"
+	"irix.fans/instigator/internal/capture"
 )
 
 func TestTraceSummaryReadsCaptureAndRegeneratesJSON(t *testing.T) {

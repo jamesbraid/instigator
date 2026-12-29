@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jamesbraid/instigator/efs/efstest"
-	"github.com/jamesbraid/instigator/internal/vfs"
+	"irix.fans/instigator/efs/efstest"
+	"irix.fans/instigator/internal/vfs"
 )
 
 // readTree returns a tree path's full contents, read through fs.File - the

@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jamesbraid/instigator/efs/efstest"
+	"irix.fans/instigator/efs/efstest"
 )
 
 // What serve promises is process behaviour - an exit code, a signal, a

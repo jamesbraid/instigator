@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jamesbraid/instigator/efs/efstest"
+	"irix.fans/instigator/efs/efstest"
 )
 
 func TestBuildRootListsOnlySetNames(t *testing.T) {

@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jamesbraid/instigator/rcmd"
+	"irix.fans/instigator/rcmd"
 )
 
 func startServer(t *testing.T, s *rcmd.Server) net.Addr {

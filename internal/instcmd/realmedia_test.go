@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jamesbraid/instigator/internal/source"
-	"github.com/jamesbraid/instigator/internal/vfs"
+	"irix.fans/instigator/internal/source"
+	"irix.fans/instigator/internal/vfs"
 )
 
 // realMediaImage is a real IRIX 6.5.30 Installation Tools image, served

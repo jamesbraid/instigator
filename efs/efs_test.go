@@ -5,8 +5,8 @@ import (
 	"io"
 	"testing"
 
-	"github.com/jamesbraid/instigator/efs"
-	"github.com/jamesbraid/instigator/efs/efstest"
+	"irix.fans/instigator/efs"
+	"irix.fans/instigator/efs/efstest"
 )
 
 // fixture builds an image with a small tree:

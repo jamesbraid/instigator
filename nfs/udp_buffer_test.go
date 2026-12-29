@@ -6,7 +6,7 @@ import (
 	"net"
 	"testing"
 
-	"github.com/jamesbraid/instigator/nfs"
+	"irix.fans/instigator/nfs"
 )
 
 // A 32 KiB READ reply is bigger than the send buffer macOS gives a UDP

@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jamesbraid/instigator/internal/capture"
+	"irix.fans/instigator/internal/capture"
 )
 
 // resolvingMemFS is a memFS that can also report a path's backing image,

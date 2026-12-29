@@ -6,7 +6,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/jamesbraid/instigator/internal/capture"
+	"irix.fans/instigator/internal/capture"
 )
 
 // runTraceSummary reads a capture's events.jsonl, writes the human summary

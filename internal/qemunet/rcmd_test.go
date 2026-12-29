@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jamesbraid/instigator/rcmd"
+	"irix.fans/instigator/rcmd"
 )
 
 // TestRcmdServesOverPrivateNetwork runs the real rcmd.Server on the private

@@ -8,10 +8,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/jamesbraid/instigator/internal/config"
-	"github.com/jamesbraid/instigator/internal/mediatree"
-	"github.com/jamesbraid/instigator/internal/source"
-	"github.com/jamesbraid/instigator/internal/vfs"
+	"irix.fans/instigator/internal/config"
+	"irix.fans/instigator/internal/mediatree"
+	"irix.fans/instigator/internal/source"
+	"irix.fans/instigator/internal/vfs"
 )
 
 const (

@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jamesbraid/instigator/internal/logging"
-	"github.com/jamesbraid/instigator/nfs"
+	"irix.fans/instigator/internal/logging"
+	"irix.fans/instigator/nfs"
 )
 
 // memNode / memFS implement nfs.FS in memory.

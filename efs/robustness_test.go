@@ -4,8 +4,8 @@ import (
 	"bytes"
 	"testing"
 
-	"github.com/jamesbraid/instigator/efs"
-	"github.com/jamesbraid/instigator/efs/efstest"
+	"irix.fans/instigator/efs"
+	"irix.fans/instigator/efs/efstest"
 )
 
 // minFS opens a minimal valid image so tests can call methods on a real FS.

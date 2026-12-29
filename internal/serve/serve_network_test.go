@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/jamesbraid/instigator/internal/config"
+	"irix.fans/instigator/internal/config"
 )
 
 // fakeNetwork records which ports Start binds through the injected network and

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/jamesbraid/instigator/nfs"
+	"irix.fans/instigator/nfs"
 )
 
 // Multi serves several shares from one nfs.Server, one export each. A

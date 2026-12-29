@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jamesbraid/instigator/efs/efstest"
+	"irix.fans/instigator/efs/efstest"
 )
 
 // stallingImage serves a remote EFS image whose dist/sa lies past the first

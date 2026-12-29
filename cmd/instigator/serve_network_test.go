@@ -16,9 +16,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jamesbraid/instigator/efs/efstest"
-	"github.com/jamesbraid/instigator/internal/qemunet"
-	"github.com/jamesbraid/instigator/internal/status"
+	"irix.fans/instigator/efs/efstest"
+	"irix.fans/instigator/internal/qemunet"
+	"irix.fans/instigator/internal/status"
 )
 
 type lockedBuffer struct {

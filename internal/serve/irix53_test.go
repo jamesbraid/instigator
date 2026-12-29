@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/jamesbraid/instigator/efs/efstest"
-	"github.com/jamesbraid/instigator/internal/config"
+	"irix.fans/instigator/efs/efstest"
+	"irix.fans/instigator/internal/config"
 )
 
 // irix53Config serves one set laid out like the IRIX 5.3 disc, whose dist

@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/jamesbraid/instigator/nfs"
+	"irix.fans/instigator/nfs"
 )
 
 func openTwo(t *testing.T) (*Multi, string, string) {

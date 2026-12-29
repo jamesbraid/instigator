@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jamesbraid/instigator/nfs"
+	"irix.fans/instigator/nfs"
 )
 
 // newShare makes dir/share holding one file and dir/outside, which

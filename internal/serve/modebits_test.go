@@ -5,9 +5,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/jamesbraid/instigator/efs/efstest"
-	"github.com/jamesbraid/instigator/internal/source"
-	"github.com/jamesbraid/instigator/internal/vfs"
+	"irix.fans/instigator/efs/efstest"
+	"irix.fans/instigator/internal/source"
+	"irix.fans/instigator/internal/vfs"
 )
 
 // TestCmdFSStatCarriesSpecialBits: the rsh shell's view of a file must

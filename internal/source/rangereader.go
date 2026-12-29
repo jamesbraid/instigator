@@ -16,7 +16,7 @@ import (
 
 	"github.com/snabb/httpreaderat/pkg/contentrange"
 
-	"github.com/jamesbraid/instigator/internal/logging"
+	"irix.fans/instigator/internal/logging"
 )
 
 // ErrChanged is returned when the remote object's size, ETag or Last-Modified

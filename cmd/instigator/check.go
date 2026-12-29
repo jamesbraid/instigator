@@ -6,8 +6,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/jamesbraid/instigator/internal/config"
-	"github.com/jamesbraid/instigator/internal/serve"
+	"irix.fans/instigator/internal/config"
+	"irix.fans/instigator/internal/serve"
 )
 
 // runCheck validates a configuration. Remote media are only probed unless

@@ -5,7 +5,7 @@ import (
 	"io"
 	"sort"
 
-	"github.com/jamesbraid/instigator/internal/vfs"
+	"irix.fans/instigator/internal/vfs"
 )
 
 // runLs prints a listing of path within an SGI CD image: directories list

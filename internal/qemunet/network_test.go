@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jamesbraid/instigator/internal/bootp"
+	"irix.fans/instigator/internal/bootp"
 )
 
 func TestNetworkQueuedDatagramsRemainDistinct(t *testing.T) {

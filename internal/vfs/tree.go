@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jamesbraid/instigator/efs"
+	"irix.fans/instigator/efs"
 )
 
 // Tree is the assembled install-set filesystem: one directory per

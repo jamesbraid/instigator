@@ -14,8 +14,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/jamesbraid/instigator/inst"
-	"github.com/jamesbraid/instigator/internal/logging"
+	"irix.fans/instigator/inst"
+	"irix.fans/instigator/internal/logging"
 )
 
 // writer carries out the writes plan left pending.

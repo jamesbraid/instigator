@@ -31,7 +31,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/jamesbraid/instigator/nfs"
+	"irix.fans/instigator/nfs"
 )
 
 // Options configures Open.

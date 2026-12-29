@@ -16,11 +16,11 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/jamesbraid/instigator/inst"
-	"github.com/jamesbraid/instigator/internal/config"
-	"github.com/jamesbraid/instigator/internal/logging"
-	"github.com/jamesbraid/instigator/internal/mediatree"
-	"github.com/jamesbraid/instigator/internal/vfs"
+	"irix.fans/instigator/inst"
+	"irix.fans/instigator/internal/config"
+	"irix.fans/instigator/internal/logging"
+	"irix.fans/instigator/internal/mediatree"
+	"irix.fans/instigator/internal/vfs"
 )
 
 // Options selects what is extracted. An entry is kept when it passes both

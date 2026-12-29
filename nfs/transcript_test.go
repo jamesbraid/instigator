@@ -32,9 +32,9 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/jamesbraid/instigator/internal/nfsexport"
-	"github.com/jamesbraid/instigator/internal/sharefs"
-	"github.com/jamesbraid/instigator/nfs"
+	"irix.fans/instigator/internal/nfsexport"
+	"irix.fans/instigator/internal/sharefs"
+	"irix.fans/instigator/nfs"
 )
 
 var update = flag.Bool("update", false, "rewrite testdata/transcripts from the scenarios")

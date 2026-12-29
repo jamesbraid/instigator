@@ -29,7 +29,7 @@ import (
 
 	"gvisor.dev/gvisor/pkg/tcpip"
 
-	"github.com/jamesbraid/instigator/internal/bootp"
+	"irix.fans/instigator/internal/bootp"
 )
 
 var update = flag.Bool("update", false, "rewrite testdata/transcripts from the scenarios")

@@ -9,10 +9,10 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/jamesbraid/instigator/internal/config"
-	"github.com/jamesbraid/instigator/internal/logging"
-	"github.com/jamesbraid/instigator/internal/source"
-	"github.com/jamesbraid/instigator/internal/vfs"
+	"irix.fans/instigator/internal/config"
+	"irix.fans/instigator/internal/logging"
+	"irix.fans/instigator/internal/source"
+	"irix.fans/instigator/internal/vfs"
 )
 
 // Build opens every set in sets, fetching remote layers through cacheDir

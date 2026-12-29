@@ -6,8 +6,8 @@ import (
 	"io"
 	"testing"
 
-	"github.com/jamesbraid/instigator/efs"
-	"github.com/jamesbraid/instigator/efs/efstest"
+	"irix.fans/instigator/efs"
+	"irix.fans/instigator/efs/efstest"
 )
 
 type observedReaderAt struct {

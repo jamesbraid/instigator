@@ -10,9 +10,9 @@ import (
 	"runtime/debug"
 	"syscall"
 
-	"github.com/jamesbraid/instigator/internal/extract"
-	"github.com/jamesbraid/instigator/internal/logging"
 	"github.com/urfave/cli/v3"
+	"irix.fans/instigator/internal/extract"
+	"irix.fans/instigator/internal/logging"
 )
 
 // newRoot builds the command tree.

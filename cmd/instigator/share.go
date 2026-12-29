@@ -18,11 +18,11 @@ import (
 
 	"github.com/urfave/cli/v3"
 
-	"github.com/jamesbraid/instigator/internal/bootp"
-	"github.com/jamesbraid/instigator/internal/config"
-	"github.com/jamesbraid/instigator/internal/logging"
-	"github.com/jamesbraid/instigator/internal/qemunet"
-	"github.com/jamesbraid/instigator/nfs"
+	"irix.fans/instigator/internal/bootp"
+	"irix.fans/instigator/internal/config"
+	"irix.fans/instigator/internal/logging"
+	"irix.fans/instigator/internal/qemunet"
+	"irix.fans/instigator/nfs"
 )
 
 // shareOptions is the share command's flags.

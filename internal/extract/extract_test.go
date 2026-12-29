@@ -17,10 +17,10 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/jamesbraid/instigator/inst"
-	"github.com/jamesbraid/instigator/internal/config"
-	"github.com/jamesbraid/instigator/internal/insttest"
-	"github.com/jamesbraid/instigator/internal/logging"
+	"irix.fans/instigator/inst"
+	"irix.fans/instigator/internal/config"
+	"irix.fans/instigator/internal/insttest"
+	"irix.fans/instigator/internal/logging"
 )
 
 type ent = insttest.Entry

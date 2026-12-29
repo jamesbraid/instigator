@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/jamesbraid/instigator/internal/config"
-	"github.com/jamesbraid/instigator/internal/extract"
+	"irix.fans/instigator/internal/config"
+	"irix.fans/instigator/internal/extract"
 )
 
 // extractCommand extracts install sets under the last argument. A lone

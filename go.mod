@@ -1,4 +1,4 @@
-module github.com/jamesbraid/instigator
+module irix.fans/instigator
 
 go 1.27.4
 

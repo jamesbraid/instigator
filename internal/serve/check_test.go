@@ -8,7 +8,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/jamesbraid/instigator/internal/config"
+	"irix.fans/instigator/internal/config"
 )
 
 // TestCheckShallowProbesRemoteSources: a reachable remote add-on passes the

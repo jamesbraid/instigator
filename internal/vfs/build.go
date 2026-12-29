@@ -9,7 +9,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/jamesbraid/instigator/efs"
+	"irix.fans/instigator/efs"
 )
 
 // maxSymlinks bounds symlink following inside one source, so a link loop

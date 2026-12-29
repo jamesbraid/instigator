@@ -12,8 +12,8 @@ import (
 	"io/fs"
 	"os"
 
-	"github.com/jamesbraid/instigator/dvh"
-	"github.com/jamesbraid/instigator/efs"
+	"irix.fans/instigator/dvh"
+	"irix.fans/instigator/efs"
 )
 
 // Disc is one opened CD image: its volume header and the EFS filesystem

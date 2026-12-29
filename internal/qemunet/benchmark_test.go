@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jamesbraid/instigator/internal/instcmd"
-	"github.com/jamesbraid/instigator/internal/logging"
+	"irix.fans/instigator/internal/instcmd"
+	"irix.fans/instigator/internal/logging"
 )
 
 type measuredConn struct {

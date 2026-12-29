@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jamesbraid/instigator/internal/bootp"
+	"irix.fans/instigator/internal/bootp"
 )
 
 func shortSocketPath(t *testing.T) string {

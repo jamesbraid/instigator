@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jamesbraid/instigator/internal/capture"
+	"irix.fans/instigator/internal/capture"
 )
 
 // readEvents decodes every event line in a capture's events.jsonl.

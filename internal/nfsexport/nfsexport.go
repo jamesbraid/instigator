@@ -12,8 +12,8 @@ import (
 	"path"
 	"strings"
 
-	"github.com/jamesbraid/instigator/internal/vfs"
-	"github.com/jamesbraid/instigator/nfs"
+	"irix.fans/instigator/internal/vfs"
+	"irix.fans/instigator/nfs"
 )
 
 // resolver is the optional capability a fs.FS may have to name where a

@@ -9,10 +9,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/jamesbraid/instigator/internal/capture"
-	"github.com/jamesbraid/instigator/internal/instcmd"
-	"github.com/jamesbraid/instigator/internal/logging"
-	"github.com/jamesbraid/instigator/internal/status"
+	"irix.fans/instigator/internal/capture"
+	"irix.fans/instigator/internal/instcmd"
+	"irix.fans/instigator/internal/logging"
+	"irix.fans/instigator/internal/status"
 )
 
 const installReturnPrefix = "__instigator/attempts/"

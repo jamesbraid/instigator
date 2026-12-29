@@ -16,8 +16,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jamesbraid/instigator/efs/efstest"
-	"github.com/jamesbraid/instigator/internal/vfs"
+	"irix.fans/instigator/efs/efstest"
+	"irix.fans/instigator/internal/vfs"
 )
 
 // efsImage builds a minimal SGI CD image whose EFS root holds one file, the

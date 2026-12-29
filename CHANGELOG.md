@@ -6,6 +6,11 @@ ones. Entries for 0.5.1 and earlier were rewritten from the original GitHub rele
 
 ## Unreleased
 
+The Go module is now `irix.fans/instigator`.
+
+Breaking:
+- The module path changed from `github.com/jamesbraid/instigator`. Migration: replace that prefix with `irix.fans/instigator` in imports, then run `go get irix.fans/instigator@latest`.
+
 ## 0.7.1 - 2026-12-26
 
 Private network listeners now keep active guest sessions isolated and check loopback peer ownership on Windows, and EFS reads non-UTF-8 file names.
