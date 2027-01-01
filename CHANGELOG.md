@@ -6,6 +6,10 @@ ones. Entries for 0.5.1 and earlier were rewritten from the original GitHub rele
 
 ## Unreleased
 
+## 0.9.0 - 2027-01-01
+
+Instigator's TFTP server, its logger and its network bridge for QEMU can now be used by other Go programs.
+
 Features:
 - tftp, logging, qemunet: these packages can now be imported by other Go programs. `tftp.Server.OnEvent` reports each transfer as it starts, progresses and ends, and `qemunet.Network.Dial` connects to a service on the guest.
 
