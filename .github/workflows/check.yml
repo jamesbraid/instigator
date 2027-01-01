@@ -1,0 +1,6 @@
+name: check
+on:
+  pull_request:
+jobs:
+  check:
+    uses: you-had-one-job/betterci/.github/workflows/betterci-check.yml@v1

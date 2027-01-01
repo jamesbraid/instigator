@@ -1,0 +1,14 @@
+FROM docker.io/library/golang:1.27.4-bookworm
+
+ENV GOMODCACHE=/opt/gomod GOPATH=/tmp/gopath GOCACHE=/tmp/gocache \
+    GOPROXY=off GOSUMDB=off
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends python3 git bash \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY go.mod go.sum /tmp/modsrc/
+RUN cd /tmp/modsrc \
+    && GOMODCACHE=/opt/gomod GOPROXY=https://proxy.golang.org,direct GOSUMDB=sum.golang.org go mod download all \
+    && chmod -R a+rX /opt/gomod \
+    && rm -rf /tmp/modsrc

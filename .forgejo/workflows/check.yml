@@ -1,0 +1,11 @@
+name: check
+on:
+  workflow_dispatch:
+jobs:
+  check:
+    uses: you-had-one-job/betterci/.github/workflows/betterci-check.yml@v1
+    secrets:
+      REGISTRY_USER: ${{ secrets.REGISTRY_USER }}
+      REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
+  denylist:
+    uses: you-had-one-job/betterci/.forgejo/workflows/betterci-check-denylist.yml@v1

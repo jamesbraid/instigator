@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+export GOMODCACHE=/opt/gomod GOPATH=/tmp/gopath GOCACHE=/tmp/gocache
+export GOPROXY=off GOSUMDB=off
+export GOMAXPROCS="${CI_CPUS:-2}"
+mkdir -p "$GOPATH" "$GOCACHE"
+
+fmt_out="$(gofmt -l .)"
+if [ -n "$fmt_out" ]; then
+  echo "the following files are not gofmt-clean:" >&2
+  echo "$fmt_out" >&2
+  exit 1
+fi
+
+go vet ./...
+go build ./...
+
+for t in darwin/amd64 darwin/arm64 windows/amd64; do
+  echo "== $t =="
+  CGO_ENABLED=0 GOOS="${t%/*}" GOARCH="${t#*/}" go build ./...
+  CGO_ENABLED=0 GOOS="${t%/*}" GOARCH="${t#*/}" go vet ./...
+done
+
+go test -race ./...
